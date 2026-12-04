@@ -151,6 +151,9 @@
   .adet input:focus{outline:2px solid var(--vurgu);outline-offset:-2px}
   .etiket-sil{border:1px solid var(--cizgi);background:#fff;border-radius:12px;width:44px;height:44px;font-size:20px;color:var(--soluk);cursor:pointer}
   .etiket-tekrar{border:0;background:none;color:var(--vurgu);font-weight:600;padding:0;margin-left:6px;cursor:pointer;font-size:13px}
+  .etiket-ekle-cift{display:flex;gap:8px;margin-top:10px}
+  .etiket-ekle-cift .etiket-ekle{margin-top:0;flex:1}
+  .etiket-ekle-cift .etiket-ekle:last-child{flex:0 0 38%}
   .etiket-ekle{width:100%;border:1px dashed var(--soluk);border-radius:14px;background:none;padding:14px;font-weight:600;cursor:pointer;color:var(--yazi);margin-top:10px}
   .etiket-toplam{font-size:14px;color:var(--soluk);margin-top:8px}
   .hali-durum{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px dashed var(--cizgi);padding-top:8px}
@@ -262,8 +265,9 @@
       <h3 id="etiketBaslik">Verilen halılar</h3>
       <div class="bilgi" style="margin:-6px 0 12px">Her halı için etiketin fotoğrafını çekin, adedini yazın. Halı dönünce ya da satılınca durumunu değiştirin.</div>
       <div class="etiketler" id="etiketler" aria-labelledby="etiketBaslik"></div>
-      <button type="button" class="etiket-ekle" id="etiketEkle">📷 Halı ekle</button>
+      <div class="etiket-ekle-cift" id="etiketEkle"><button type="button" class="etiket-ekle" id="etiketCek">📸 Halı ekle · Çek</button><button type="button" class="etiket-ekle" id="etiketGaleri">🖼️ Galeriden</button></div>
       <input type="file" id="etiketDosya" accept="image/*" hidden>
+        <input type="file" id="etiketKamera" accept="image/*" capture="environment" hidden>
       <div class="etiket-toplam" id="etiketToplam" hidden></div>
     </div>
 
@@ -611,7 +615,7 @@
       if (durum.duzenlenen && e.f) s.appendChild(durumYap(e, i));
       kutu.appendChild(s);
     });
-    $('etiketEkle').textContent = satirlar.length ? '📷 Bir halı daha ekle' : '📷 Halı ekle';
+    $('etiketCek').textContent = satirlar.length ? '📸 Bir halı daha · Çek' : '📸 Halı ekle · Çek';
     $('etiketEkle').hidden = satirlar.length >= EN_FAZLA;
     toplamCiz(); kayitDurumCiz();
   }
@@ -664,17 +668,20 @@
       .catch(err => { e.durum = 'hata'; tost(err.message, true); })
       .finally(() => { if (satirlar.indexOf(e) >= 0 && !$('formKatman').hidden) satirCiz(); });
   }
-  $('etiketEkle').addEventListener('click', () => {
+  function etiketSec(alan) {
     if (satirlar.length >= EN_FAZLA) { tost('Bir emanette en çok ' + EN_FAZLA + ' halı satırı olabilir.', true); return; }
-    $('etiketDosya').value = ''; $('etiketDosya').click();
-  });
-  $('etiketDosya').addEventListener('change', () => {
-    const dosya = $('etiketDosya').files[0]; if (!dosya) return;
+    $(alan).value = ''; $(alan).click();
+  }
+  /* Tablette (Android 14+) kamerasız dosya alanı yalnız galeriyi açar; Çek düğmesi kamerayı doğrudan açar */
+  $('etiketCek').addEventListener('click', () => etiketSec('etiketKamera'));
+  $('etiketGaleri').addEventListener('click', () => etiketSec('etiketDosya'));
+  ['etiketDosya', 'etiketKamera'].forEach(alan => $(alan).addEventListener('change', () => {
+    const dosya = $(alan).files[0]; if (!dosya) return;
     fotoKucult(dosya).then(veri => {
       const e = { anahtar: ++sayac, f: '', a: 1, r: 'emanette', yerel: veri, durum: 'yukleniyor', istekId: rastgele() };
       satirlar.push(e); satirCiz(); gonder(e);
     }).catch(err => tost(err.message, true));
-  });
+  }));
 
   function buyukAc(e, i) {
     const r = $('buyukResim'); r.textContent = '';

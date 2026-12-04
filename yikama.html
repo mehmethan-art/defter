@@ -265,6 +265,7 @@
 </div>
 
 <input type="file" id="fotoDosya" accept="image/*" hidden>
+<input type="file" id="fotoKamera" accept="image/*" capture="environment" hidden>
 
 <div class="buyuk" id="buyuk" hidden role="dialog" aria-modal="true" aria-label="Halı fotoğrafı">
   <div class="ust2"><span id="buyukYazi"></span><span><button type="button" class="sil" id="buyukSil">Sil</button> <button type="button" id="buyukKapat">Kapat</button></span></div>
@@ -653,11 +654,14 @@
       kutu.appendChild(b);
     });
     if (h[tur].length < EN_FAZLA_FOTO) {
-      const e = document.createElement('button'); e.type = 'button'; e.className = 'foto-ekle';
-      e.innerHTML = '<span>📷</span>';
-      e.append(h[tur].length ? 'Bir tane daha' : 'Fotoğraf çek');
-      e.addEventListener('click', () => { fotoHedef = { h: h, tur: tur }; $('fotoDosya').value = ''; $('fotoDosya').click(); });
-      kutu.appendChild(e);
+      /* Tablette (Android 14+) kamerasız dosya alanı yalnız galeriyi açar; Çek kamerayı doğrudan açar */
+      [['fotoKamera', '📸', h[tur].length ? 'Bir tane daha çek' : 'Fotoğraf çek'], ['fotoDosya', '🖼️', 'Galeriden']].forEach(([alan, simge, yazi]) => {
+        const e = document.createElement('button'); e.type = 'button'; e.className = 'foto-ekle';
+        e.innerHTML = '<span>' + simge + '</span>';
+        e.append(yazi);
+        e.addEventListener('click', () => { fotoHedef = { h: h, tur: tur }; $(alan).value = ''; $(alan).click(); });
+        kutu.appendChild(e);
+      });
     }
   }
 
@@ -686,13 +690,13 @@
       .catch(err => { p.durum = 'hata'; tost(err.message, true); })
       .finally(() => { if (h[tur].indexOf(p) >= 0 && !$('formKatman').hidden) halilarCiz(); });
   }
-  $('fotoDosya').addEventListener('change', () => {
-    const dosya = $('fotoDosya').files[0], hedef = fotoHedef; if (!dosya || !hedef) return;
+  ['fotoDosya', 'fotoKamera'].forEach(alan => $(alan).addEventListener('change', () => {
+    const dosya = $(alan).files[0], hedef = fotoHedef; if (!dosya || !hedef) return;
     fotoKucult(dosya).then(veri => {
       const p = { f: '', yerel: veri, durum: 'yukleniyor', istekId: rastgele() };
       hedef.h[hedef.tur].push(p); fotoGonder(p, hedef.h, hedef.tur);
     }).catch(err => tost(err.message, true));
-  });
+  }));
 
   let buyukNe = null;
   function buyukAc(p, h, tur, i, j) {
