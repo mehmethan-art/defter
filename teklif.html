@@ -87,6 +87,16 @@
   .kucuk-cip[aria-pressed=true]{background:var(--yazi);border-color:var(--yazi);color:#fff}
   .sil-x{border:1px solid var(--cizgi);background:#fff;border-radius:50%;width:34px;height:34px;cursor:pointer;color:var(--hata);font-size:18px;line-height:1;flex:none}
   .kalem .alan{margin-bottom:10px}
+  .stok-satir{display:flex;gap:8px;align-items:flex-end}
+  .stok-satir .alan{flex:1;margin:0}
+  .stok-satir .kucuk-cip{height:48px;padding:0 14px;font-size:14px;flex:none}
+  .site-durum{font-size:14px;margin:6px 0 10px;color:var(--soluk)}
+  .site-durum.iyi{color:var(--dondu);font-weight:600}
+  .site-durum.uyari{color:#8a5a00}
+  .site-kart{background:#fff;border:1px solid var(--cizgi);border-radius:12px;padding:10px 12px;margin:0 0 10px}
+  .site-kart b{display:block}
+  .site-kart .bilgi{margin-top:2px}
+  .site-kart .baglanti{padding:6px 0 0;font-size:13px}
   .ara-toplam{text-align:right;font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}
   .ekle{border:1px dashed var(--soluk);background:none;border-radius:12px;width:100%;padding:12px;cursor:pointer;font-weight:600;color:var(--vurgu)}
   .ozet{margin-top:14px;border-top:1px solid var(--cizgi);padding-top:12px;font-variant-numeric:tabular-nums}
@@ -207,7 +217,7 @@
 
     <div class="blok">
       <h3>Kalemler</h3>
-      <div class="bilgi" style="margin:-6px 0 12px">Mekân / alternatif yazarsanız teklifte başlık olur (Salon, Alternatif 1…). Overlok, işçilik gibi satırları da kalem olarak ekleyin.</div>
+      <div class="bilgi" style="margin:-6px 0 12px">Stoktaki halı için yalnız stok kodunu yazın; adı, ölçüsü ve fiyatı Shopify'dan gelir. Stokta olmayan ürün, overlok, işçilik gibi satırlarda detayları elle girin. Mekân / alternatif yazarsanız teklifte başlık olur.</div>
       <div id="kalemler"></div>
       <button class="ekle" type="button" id="kalemEkle">+ Kalem ekle</button>
       <div class="alan" id="altSecim" hidden style="margin-top:14px">
@@ -221,9 +231,12 @@
     </div>
 
     <div class="blok">
-      <h3>Teklif fiyatı <small style="text-transform:none;letter-spacing:0;font-weight:400">(isteğe bağlı)</small></h3>
-      <div class="bilgi" style="margin:-6px 0 12px">Toplamdan farklı bir fiyat veriyorsanız yazın; teklifte toplamın altında "Teklif fiyatı" olarak çıkar.</div>
-      <div id="ozelAlanlar"></div>
+      <h3>İskonto <small style="text-transform:none;letter-spacing:0;font-weight:400">(isteğe bağlı)</small></h3>
+      <div class="alan yan">
+        <div><label class="bas" for="fProje">Kurumsal proje iskontosu (%)</label><input type="text" id="fProje" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
+        <div><label class="bas" for="fHavale">Havale ödeme iskontosu (%)</label><input type="text" id="fHavale" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
+      </div>
+      <div class="bilgi" id="iskBilgi">Önce proje iskontosu, sonra havale iskontosu uygulanır. Havale iskontosu yoksa teklife "kredi kartına 3 taksit" yazılır.</div>
     </div>
 
     <div class="blok">
@@ -262,7 +275,7 @@
     kod: oku('hz_servis_kod'), kim: oku('hz_servis_kim'),
     teklifler: [], aramaSonuc: null,
     personel: (function () { try { return JSON.parse(oku('hz_servis_personel') || '[]'); } catch (e) { return []; } })(),
-    duzenlenen: null, kalemler: [], alternatif: false, ozel: {}, gun: 7, acik: null
+    duzenlenen: null, kalemler: [], alternatif: false, gun: 7, acik: null
   };
   try { const o = JSON.parse(oku(ONBELLEK) || 'null'); if (o && Array.isArray(o.teklifler)) durum.teklifler = o.teklifler; } catch (e) {}
 
@@ -301,6 +314,12 @@
     kalemler.forEach(k => { if (!(k.grup in top)) { sira.push(k.grup); top[k.grup] = 0; } top[k.grup] = Math.round((top[k.grup] + kalemTutar(k)) * 100) / 100; });
     return sira.map(g => ({ grup: g, toplam: top[g] }));
   }
+  /** İskontolar sırayla: önce kurumsal proje, sonra havale; tam TL'ye yuvarlanır (sunucuyla aynı). */
+  function iskonto(toplam, proje, havale) {
+    const p = Math.round(toplam * (1 - (proje || 0) / 100));
+    return { proje: p, havale: Math.round(p * (1 - (havale || 0) / 100)) };
+  }
+  function oranYaz(n) { return '%' + sayiYaz(n); }
   function el(tag, cls, metin) { const e = document.createElement(tag); if (cls) e.className = cls; if (metin != null) e.textContent = metin; return e; }
 
   /* ---- Sunucu ---- */
@@ -363,9 +382,9 @@
   /* ---- Liste ---- */
   function teklifTutari(t) {
     if (t.alternatif) {
-      return t.gruplar.map(g => { const o = (t.ozel || []).find(x => x.g === g.grup); return o ? o.f : g.toplam; });
+      return t.gruplar.map(g => iskonto(g.toplam, t.projeIsk, t.havaleIsk).havale);
     }
-    return [t.teklifFiyati > 0 ? t.teklifFiyati : t.toplam];
+    return [iskonto(t.toplam, t.projeIsk, t.havaleIsk).havale];
   }
   function durumEtiket(d) { const e = el('span', 'etk d-' + d.split(' ')[0], d); return e; }
   function ciz() {
@@ -446,11 +465,9 @@
     });
     const oz = el('div', 'ozet');
     const sat = (a, b, cls) => { const r = el('div', cls); r.appendChild(el('span', null, a)); r.appendChild(el('span', null, b)); oz.appendChild(r); };
-    if (t.alternatif) grp.forEach(gr => {
-      sat(gr.grup + ' toplamı', tl(gr.toplam), 'buyuk');
-      const o = (t.ozel || []).find(x => x.g === gr.grup); if (o) sat(gr.grup + ' teklif fiyatı', tl(o.f), 'vurgu');
-    });
-    else { sat('Toplam', tl(t.toplam), 'buyuk'); if (t.teklifFiyati > 0) sat('Teklif fiyatı', tl(t.teklifFiyati), 'vurgu'); }
+    if (t.alternatif) grp.forEach(gr => iskontoSatirlari(sat, gr.toplam, t.projeIsk, t.havaleIsk, gr.grup + ' toplamı'));
+    else iskontoSatirlari(sat, t.toplam, t.projeIsk, t.havaleIsk, 'Toplam');
+    sat('Ödeme', t.havaleIsk > 0 ? 'Havale/EFT' : 'Havale/EFT ya da kredi kartına 3 taksit');
     d2.appendChild(oz); g.appendChild(d2);
 
     if (t.odemeKosulu || t.not) {
@@ -472,6 +489,16 @@
     g.appendChild(islem);
   }
 
+  /** Toplam → proje iskontosu → havale iskontosu satırları (ekran özeti için). */
+  function iskontoSatirlari(sat, toplam, p, h, baslik) {
+    const i = iskonto(toplam, p, h);
+    sat(baslik, tl(toplam), p || h ? null : 'buyuk');
+    if (p) sat('Kurumsal proje iskontosu (' + oranYaz(p) + ')', '−' + tl(toplam - i.proje));
+    if (p && h) sat('Proje fiyatı', tl(i.proje));
+    if (h) sat('Havale ödeme iskontosu (' + oranYaz(h) + ')', '−' + tl(i.proje - i.havale));
+    if (p || h) sat(h ? 'Havale ile ödenecek' : 'Proje fiyatı', tl(i.havale), 'buyuk vurgu');
+  }
+
   function durumIslem(t, yeni, btn) {
     btn.disabled = true; const eski = btn.textContent; btn.textContent = 'Kaydediliyor…';
     sor({ islem: 'teklifDurum', no: t.no, durum: yeni, kim: durum.kim || t.hazirlayan })
@@ -479,12 +506,72 @@
       .catch(e => { btn.disabled = false; btn.textContent = eski; tost(e.message, true); });
   }
 
+  /* ---- Siteden ürün (stok kodu) ----
+     halicizade.com tarayıcıdan okumaya (CORS) izin vermiyor; Shopify'ın herkese açık arama ve ürün JSON'u
+     callback ile (JSONP) okunuyor. Yalnız sitede yayında olan ürünler bulunur. */
+  const SITE = 'https://www.halicizade.com';
+  function jsonp(url) {
+    return new Promise((coz, red) => {
+      const ad = '__hz' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const s = document.createElement('script');
+      const bitir = () => { clearTimeout(z); delete window[ad]; s.remove(); };
+      const z = setTimeout(() => { bitir(); red(new Error('Siteye ulaşılamadı')); }, 10000);
+      window[ad] = d => { bitir(); coz(d); };
+      s.onerror = () => { bitir(); red(new Error('Siteye ulaşılamadı')); };
+      s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + ad;
+      document.head.appendChild(s);
+    });
+  }
+  const siteBellek = {};
+  function siteBul(kod) {
+    kod = String(kod || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (siteBellek[kod]) return siteBellek[kod];
+    const ara = SITE + '/search/suggest.json?q=' + encodeURIComponent(kod) +
+      '&resources[type]=product&resources[limit]=5&resources[options][fields]=variants.sku';
+    const uyar = sku => { const x = String(sku || '').toUpperCase(); return x === kod || x.split('.')[0] === kod; };
+    const sonuc = jsonp(ara).catch(() => ({})).then(d => {
+      const urunler = ((d.resources || {}).results || {}).products || [];
+      let zincir = Promise.resolve(null);
+      urunler.slice(0, 5).forEach(u => {
+        zincir = zincir.then(bulunan => bulunan || jsonp(SITE + '/products/' + encodeURIComponent(u.handle) + '.json').then(pj => {
+          const v = ((pj.product || {}).variants || []).find(x => uyar(x.sku));
+          if (!v) return null;
+          const metin = [v.option1, v.option2, v.option3, v.title, pj.product.title].join(' ');
+          const m = metin.match(/(\d{2,4})\s*[xX×]\s*(\d{2,4})/);
+          return { sku: v.sku, cins: pj.product.title, en: m ? Number(m[1]) : 0, boy: m ? Number(m[2]) : 0,
+            fiyat: Number(v.price) || Number(u.price) || 0, stokta: u.available !== false };
+        }).catch(() => null));
+      });
+      return zincir;
+    });
+    // Sitede yayında değilse (gizli, taslak, arşiv) Drive'daki katalogda ara
+    const tum = sonuc.then(u => u || sor({ islem: 'urunBul', q: kod }).then(r => r.urun || null));
+    siteBellek[kod] = tum;
+    tum.catch(() => { delete siteBellek[kod]; });
+    return tum;
+  }
+  function kalemSitedenDoldur(x) {
+    const kod = String(x.stok || '').trim();
+    if (kod.length < 5) { x._durum = ''; return; }
+    x._durum = 'araniyor'; x._kod = kod; kalemCiz();
+    siteBul(kod).then(u => {
+      if (x._kod !== kod || durum.kalemler.indexOf(x) < 0) return;
+      if (!u) { x._durum = 'yok'; x.site = false; }
+      else {
+        x.stok = u.sku; x.cins = u.cins; x.en = u.en ? sayiYaz(u.en) : ''; x.boy = u.boy ? sayiYaz(u.boy) : '';
+        x.birim = 'adet'; x.fiyat = sayiYaz(u.fiyat);
+        x.site = !!u.stokta; x._durum = u.stokta ? 'stokta' : 'stokdisi';
+      }
+      kalemCiz(); taslakSakla();
+    }).catch(e => { if (x._kod === kod) { x._durum = 'hata'; x.site = false; kalemCiz(); } });
+  }
+
   /* ---- Form ---- */
-  function bosKalem(grup) { return { grup: grup || '', cins: '', stok: '', en: '', boy: '', adet: '1', birim: 'm2', fiyat: '' }; }
+  function bosKalem(grup) { return { grup: grup || '', cins: '', stok: '', en: '', boy: '', adet: '1', birim: 'm2', fiyat: '', site: false }; }
   function kalemOku(k) {
     return { grup: String(k.grup || '').trim(), cins: String(k.cins || '').trim(), stok: String(k.stok || '').trim(),
       en: sayiOku(k.en) || 0, boy: sayiOku(k.boy) || 0, adet: Math.round(Number(String(k.adet).replace(',', '.'))) || 0,
-      birim: k.birim === 'adet' ? 'adet' : 'm2', fiyat: sayiOku(k.fiyat) || 0 };
+      birim: k.birim === 'adet' ? 'adet' : 'm2', fiyat: sayiOku(k.fiyat) || 0, site: k.site === true };
   }
 
   function girdi(deger, etiket, ozellik, degisti) {
@@ -531,22 +618,57 @@
       }
       kart.appendChild(ust);
       kart.appendChild(girdi(x.grup, 'Mekân / alternatif (isteğe bağlı)', { list: 'grupListe', placeholder: 'örn. Salon', autocapitalize: 'sentences' }, (v, son) => { x.grup = v; if (son) { ozetCiz(); } taslakSakla(); }));
-      kart.appendChild(girdi(x.cins, 'Cinsi', { placeholder: 'örn. Zade serisi el dokuma halı', autocapitalize: 'sentences' }, v => { x.cins = v; taslakSakla(); }));
-      kart.appendChild(girdi(x.stok, 'Stok kodu / desen (isteğe bağlı)', { autocapitalize: 'characters' }, v => { x.stok = v; taslakSakla(); }));
-      const yan1 = el('div', 'alan yan');
-      yan1.appendChild(girdi(x.en, 'En (cm)', { inputmode: 'decimal', class: 'sayi' }, v => { x.en = v; ozetCiz(); taslakSakla(); }));
-      yan1.appendChild(girdi(x.boy, 'Boy (cm)', { inputmode: 'decimal', class: 'sayi' }, v => { x.boy = v; ozetCiz(); taslakSakla(); }));
-      const adet = girdi(x.adet, 'Adet', { inputmode: 'numeric', class: 'sayi' }, v => { x.adet = v; ozetCiz(); taslakSakla(); });
-      adet.style.flex = '0 0 22%'; yan1.appendChild(adet);
-      kart.appendChild(yan1);
-      const sec = el('div', 'alan cipler');
-      [['m2', 'm² fiyatı'], ['adet', 'Adet / sabit fiyat']].forEach(([v, ad]) => {
-        const b = el('button', 'kucuk-cip', ad); b.type = 'button'; b.setAttribute('aria-pressed', x.birim === v ? 'true' : 'false');
-        b.addEventListener('click', () => { x.birim = v; kalemCiz(); taslakSakla(); });
-        sec.appendChild(b);
+
+      // Stok kodu: stoktaysa ad, ölçü ve fiyat siteden gelir, başka bir şey girilmez
+      const stokSatir = el('div', 'stok-satir');
+      const stokAlan = girdi(x.stok, 'Stok kodu', { autocapitalize: 'characters', placeholder: 'örn. HADASI000164', spellcheck: 'false' }, (v, son) => {
+        if (!son) { if (x.site && v.trim() !== x.stok) { x.site = false; x._durum = ''; } x.stok = v; taslakSakla(); return; }
+        x.stok = v.trim();
+        if (x.stok && x.stok !== x._kod) kalemSitedenDoldur(x);
       });
-      kart.appendChild(sec);
-      kart.appendChild(paraAlani(x, 'fiyat', x.birim === 'm2' ? 'm² fiyatı (₺)' : 'Fiyat (₺)'));
+      stokAlan.querySelector('input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+      stokSatir.appendChild(stokAlan);
+      const getir = el('button', 'kucuk-cip', 'Getir'); getir.type = 'button';
+      getir.addEventListener('click', () => { x.stok = stokAlan.querySelector('input').value.trim(); x._kod = ''; kalemSitedenDoldur(x); });
+      stokSatir.appendChild(getir);
+      kart.appendChild(stokSatir);
+      const mesaj = {
+        araniyor: ['', 'Sitede aranıyor…'],
+        stokta: ['iyi', '✓ Stokta. Bilgiler Shopify\'dan geldi.'],
+        stokdisi: ['uyari', 'Ürün kayıtlı ama stokta yok. Bilgiler dolduruldu; kontrol edip düzenleyin.'],
+        yok: ['uyari', 'Bu stok kodu bulunamadı. Detayları elle girin.'],
+        hata: ['uyari', 'Siteye ulaşılamadı. Detayları elle girin ya da "Getir"e tekrar basın.']
+      }[x._durum];
+      kart.appendChild(el('div', 'site-durum' + (mesaj && mesaj[0] ? ' ' + mesaj[0] : ''), mesaj ? mesaj[1] : 'Stokta değilse ya da kodu yoksa boş bırakıp aşağıyı doldurun.'));
+
+      if (x.site) {
+        const sk = el('div', 'site-kart');
+        sk.appendChild(el('b', null, x.cins));
+        const xo = kalemOku(x);
+        sk.appendChild(el('div', 'bilgi', [olcuYaz(xo), tl(xo.fiyat)].filter(Boolean).join(' · ')));
+        const elle = el('button', 'baglanti', 'Elle düzenle'); elle.type = 'button';
+        elle.addEventListener('click', () => { x.site = false; x._durum = ''; kalemCiz(); taslakSakla(); });
+        sk.appendChild(elle);
+        kart.appendChild(sk);
+        const adet = girdi(x.adet, 'Adet', { inputmode: 'numeric', class: 'sayi' }, v => { x.adet = v; ozetCiz(); taslakSakla(); });
+        adet.style.maxWidth = '140px'; kart.appendChild(adet);
+      } else {
+        kart.appendChild(girdi(x.cins, 'Cinsi', { placeholder: 'örn. Zade serisi el dokuma halı', autocapitalize: 'sentences' }, v => { x.cins = v; taslakSakla(); }));
+        const yan1 = el('div', 'alan yan');
+        yan1.appendChild(girdi(x.en, 'En (cm)', { inputmode: 'decimal', class: 'sayi' }, v => { x.en = v; ozetCiz(); taslakSakla(); }));
+        yan1.appendChild(girdi(x.boy, 'Boy (cm)', { inputmode: 'decimal', class: 'sayi' }, v => { x.boy = v; ozetCiz(); taslakSakla(); }));
+        const adet = girdi(x.adet, 'Adet', { inputmode: 'numeric', class: 'sayi' }, v => { x.adet = v; ozetCiz(); taslakSakla(); });
+        adet.style.flex = '0 0 22%'; yan1.appendChild(adet);
+        kart.appendChild(yan1);
+        const sec = el('div', 'alan cipler');
+        [['m2', 'm² fiyatı'], ['adet', 'Adet / sabit fiyat']].forEach(([v, ad]) => {
+          const b = el('button', 'kucuk-cip', ad); b.type = 'button'; b.setAttribute('aria-pressed', x.birim === v ? 'true' : 'false');
+          b.addEventListener('click', () => { x.birim = v; kalemCiz(); taslakSakla(); });
+          sec.appendChild(b);
+        });
+        kart.appendChild(sec);
+        kart.appendChild(paraAlani(x, 'fiyat', x.birim === 'm2' ? 'm² fiyatı (₺)' : 'Fiyat (₺)'));
+      }
       const at = el('div', 'ara-toplam'); at.dataset.kalem = i; kart.appendChild(at);
       k.appendChild(kart);
     });
@@ -564,25 +686,6 @@
   $('altTek').addEventListener('click', () => { durum.alternatif = false; altCiz(); ozetCiz(); taslakSakla(); });
   $('altAyri').addEventListener('click', () => { durum.alternatif = true; altCiz(); ozetCiz(); taslakSakla(); });
 
-  function ozelCiz(grp, alternatif) {
-    const k = $('ozelAlanlar');
-    const anahtarlar = alternatif ? grp.map(g => g.grup) : [''];
-    const mevcut = Array.from(k.querySelectorAll('input')).map(i => i.dataset.g).join('|');
-    if (mevcut === anahtarlar.join('|') && k.childNodes.length) return;   // yazarken odak kaybolmasın
-    k.textContent = '';
-    anahtarlar.forEach(g => {
-      if (durum.ozel[g] == null) durum.ozel[g] = '';
-      const nes = { v: durum.ozel[g] };
-      const a = girdi(nes.v, g ? g + ' için teklif fiyatı (₺)' : 'Teklif fiyatı (₺)', { inputmode: 'decimal', class: 'sayi', placeholder: 'boş bırakılabilir' }, (v, son, i) => {
-        durum.ozel[g] = v;
-        if (son && i) { const n = sayiOku(v); if (isFinite(n)) { i.value = sayiYaz(n); durum.ozel[g] = i.value; } }
-        taslakSakla();
-      });
-      a.querySelector('input').dataset.g = g;
-      k.appendChild(a);
-    });
-  }
-
   function ozetCiz() {
     document.querySelectorAll('.ara-toplam').forEach(e => {
       const k = durum.kalemler[Number(e.dataset.kalem)]; if (!k) return;
@@ -599,15 +702,18 @@
     altCiz();
     const o = $('ozet'); o.textContent = '';
     const sat = (a, b, cls) => { const r = el('div', cls); r.appendChild(el('span', null, a)); r.appendChild(el('span', null, b)); o.appendChild(r); };
-    if (alternatif) grp.forEach(g => sat((g.grup || 'Mekânsız kalemler') + ' toplamı', tl(g.toplam), 'buyuk'));
+    const p = iskOku('fProje'), h = iskOku('fHavale');
+    if (alternatif) grp.forEach(g => iskontoSatirlari(sat, g.toplam, p, h, (g.grup || 'Mekânsız kalemler') + ' toplamı'));
     else {
       if (isimli) grp.forEach(g => sat((g.grup || 'Diğer') + '', tl(g.toplam)));
-      sat('Toplam', tl(grp.reduce((s, g) => s + g.toplam, 0)), 'buyuk');
+      iskontoSatirlari(sat, grp.reduce((s, g) => s + g.toplam, 0), p, h, 'Toplam');
     }
-    ozelCiz(grp, alternatif);
     const top = grp.reduce((s, g) => s + g.toplam, 0);
-    $('kaydetDugme').textContent = !alternatif && top > 0 ? 'Kaydet · ' + tl(top) : 'Kaydet';
+    $('kaydetDugme').textContent = !alternatif && top > 0 ? 'Kaydet · ' + tl(iskonto(top, p, h).havale) : 'Kaydet';
   }
+
+  function iskOku(id) { const n = sayiOku($(id).value); return n > 0 && n < 100 ? n : 0; }
+  ['fProje', 'fHavale'].forEach(id => $(id).addEventListener('input', () => ozetCiz()));
 
   function gecCiz() {
     document.querySelectorAll('#gecCipler .cip').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.gun) === durum.gun ? 'true' : 'false'));
@@ -635,12 +741,11 @@
       grup: k.grup || '', cins: k.cins || '', stok: k.stok || '',
       en: typeof k.en === 'number' ? (k.en ? sayiYaz(k.en) : '') : (k.en || ''), boy: typeof k.boy === 'number' ? (k.boy ? sayiYaz(k.boy) : '') : (k.boy || ''),
       adet: String(k.adet || 1), birim: k.birim === 'adet' ? 'adet' : 'm2',
-      fiyat: typeof k.fiyat === 'number' ? sayiYaz(k.fiyat) : (k.fiyat || '') }));
+      fiyat: typeof k.fiyat === 'number' ? sayiYaz(k.fiyat) : (k.fiyat || ''),
+      site: k.site === true, _kod: k.site === true ? (k.stok || '') : '', _durum: '' }));
     durum.alternatif = !!t.alternatif;
-    durum.ozel = {};
-    if (Array.isArray(t.ozel)) t.ozel.forEach(o => { durum.ozel[o.g] = typeof o.f === 'number' ? sayiYaz(o.f) : o.f; });
-    else if (t.ozel && typeof t.ozel === 'object') durum.ozel = Object.assign({}, t.ozel);
-    $('ozelAlanlar').textContent = '';
+    $('fProje').value = t.projeIsk ? sayiYaz(Number(t.projeIsk)) || t.projeIsk : '';
+    $('fHavale').value = t.havaleIsk ? sayiYaz(Number(t.havaleIsk)) || t.havaleIsk : '';
     gecCiz(); kalemCiz();
   }
 
@@ -652,8 +757,8 @@
     v.kalemler = durum.kalemler.map(kalemOku).filter(k => k.cins || k.fiyat > 0 || k.stok);
     const grp = gruplar(v.kalemler);
     v.alternatif = durum.alternatif && grp.length > 1;
-    const anahtarlar = v.alternatif ? grp.map(g => g.grup) : [''];
-    v.ozel = anahtarlar.map(g => ({ g: g, f: sayiOku(durum.ozel[g]) })).filter(o => o.f > 0);
+    v.projeIsk = sayiOku($('fProje').value) || 0;
+    v.havaleIsk = sayiOku($('fHavale').value) || 0;
     return v;
   }
 
@@ -663,7 +768,7 @@
     clearTimeout(taslakZaman);
     taslakZaman = setTimeout(() => {
       if (durum.duzenlenen || $('formKatman').hidden) return;
-      const v = formOku(); v.kalemler = durum.kalemler; v.ozel = durum.ozel; v.alternatif = durum.alternatif; v.gun = durum.gun; delete v.gecerlilik;
+      const v = formOku(); v.kalemler = durum.kalemler.map(k => { const c = Object.assign({}, k); delete c._durum; delete c._kod; return c; }); v.projeIsk = $('fProje').value; v.havaleIsk = $('fHavale').value; v.alternatif = durum.alternatif; v.gun = durum.gun; delete v.gecerlilik;
       yaz(TASLAK, JSON.stringify(v)); $('taslakSil').hidden = false;
     }, 300);
   }
@@ -712,11 +817,13 @@
     if (!v.musteri) eksik.push('müşteri ismi');
     if (!v.kalemler.length) eksik.push('en az bir kalem');
     if (eksik.length) return formHata('Eksik: ' + eksik.join(', ') + '.');
+    if (durum.kalemler.some(k => k._durum === 'araniyor')) return formHata('Stok kodu sitede aranıyor, birkaç saniye bekleyip tekrar deneyin.');
+    if (!(v.projeIsk >= 0 && v.projeIsk < 100) || !(v.havaleIsk >= 0 && v.havaleIsk < 100)) return formHata('İskonto oranı 0 ile 99 arasında olmalı.');
     for (let i = 0; i < v.kalemler.length; i++) {
       const k = v.kalemler[i], ad = (i + 1) + '. kalem: ';
-      if (!k.cins) return formHata(ad + 'cinsini yazın.');
+      if (!k.cins) return formHata(ad + (k.stok ? 'stok kodu sitede bulunamadı; cinsini ve fiyatını elle yazın.' : 'cinsini yazın.'));
       if (!(k.adet >= 1)) return formHata(ad + 'adet en az 1 olmalı.');
-      if (!(k.fiyat > 0)) return formHata(ad + 'fiyatı yazın.');
+      if (!(k.fiyat > 0)) return formHata(ad + 'fiyatı yazın' + (k.stok && !k.cins ? ' ya da stok kodu için "Getir"e basın' : '') + '.');
       if (k.birim === 'm2' && !(k.en > 0 && k.boy > 0)) return formHata(ad + 'm² fiyatı için en ve boy yazın ya da "Adet / sabit fiyat" seçin.');
     }
     const btn = $('kaydetDugme'); btn.disabled = true; btn.textContent = 'Kaydediliyor…';
@@ -810,16 +917,22 @@
 
     const kutu = el('div', 'pdf-kutu');
     const r = (a, b, cls) => { const d = el('div', 'r' + (cls ? ' ' + cls : '')); d.appendChild(el('span', null, a)); d.appendChild(el('span', 'v', b)); kutu.appendChild(d); };
-    if (t.alternatif) grp.forEach(g => {
-      const bas = el('div', 'r alt-bas', g.grup || 'Diğer'); kutu.appendChild(bas);
-      r('Toplam', tlPdf(g.toplam));
-      const o = (t.ozel || []).find(x => x.g === g.grup); if (o) r('Teklif fiyatı', tlPdf(o.f), 'hav');
-    });
-    else { r('Toplam', tlPdf(t.toplam)); if (t.teklifFiyati > 0) r('Teklif fiyatı', tlPdf(t.teklifFiyati), 'hav'); }
+    const iskYaz = toplam => {
+      const p = t.projeIsk || 0, h = t.havaleIsk || 0, i = iskonto(toplam, p, h);
+      r('Toplam', tlPdf(toplam));
+      if (p) r('Kurumsal proje iskontosu (' + oranYaz(p) + ')', '−' + tlPdf(toplam - i.proje));
+      if (p && h) r('Proje fiyatı', tlPdf(i.proje));
+      if (h) r('Havale ödeme iskontosu (' + oranYaz(h) + ')', '−' + tlPdf(i.proje - i.havale));
+      if (p || h) r(h ? 'Havale ile ödenecek tutar' : 'Proje fiyatı', tlPdf(i.havale), 'hav');
+    };
+    if (t.alternatif) grp.forEach(g => { kutu.appendChild(el('div', 'r alt-bas', g.grup || 'Diğer')); iskYaz(g.toplam); });
+    else iskYaz(t.toplam);
     blokEkle(kutu);
 
     const not = el('div', 'pdf-not'); not.appendChild(el('h3', null, 'NOTLAR'));
-    [KDV_NOTU, t.odemeKosulu ? 'Ödeme: ' + t.odemeKosulu : '', t.not].filter(Boolean).forEach((m, i) => { if (i) not.appendChild(el('br')); not.appendChild(document.createTextNode(m)); });
+    [KDV_NOTU,
+      t.havaleIsk > 0 ? 'Havale iskontolu fiyat, havale/EFT ile ödemede geçerlidir.' : 'Kredi kartına 3 taksit yapılabilir.',
+      t.odemeKosulu ? 'Ödeme: ' + t.odemeKosulu : '', t.not].filter(Boolean).forEach((m, i) => { if (i) not.appendChild(el('br')); not.appendChild(document.createTextNode(m)); });
     blokEkle(not);
 
     const banka = el('div', 'pdf-banka');
