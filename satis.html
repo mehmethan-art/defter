@@ -98,6 +98,9 @@
   .kucuk-cip[aria-pressed=true]{background:var(--yazi);border-color:var(--yazi);color:#fff}
   .sil-x{border:1px solid var(--cizgi);background:#fff;border-radius:50%;width:34px;height:34px;cursor:pointer;color:var(--hata);font-size:18px;line-height:1;flex:none}
   .kalem .alan{margin-bottom:10px}
+  .urun-bilgi{font-size:14px;margin:-2px 0 10px;color:var(--soluk)}
+  .urun-bilgi.iyi{color:#2e6b34;font-weight:600}
+  .urun-bilgi.uyari{color:#8a5a00}
   .ara-toplam{text-align:right;font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}
   .ekle{border:1px dashed var(--soluk);background:none;border-radius:12px;width:100%;padding:12px;cursor:pointer;font-weight:600;color:var(--vurgu)}
   .ozet{margin-top:14px;border-top:1px solid var(--cizgi);padding-top:12px;font-variant-numeric:tabular-nums}
@@ -268,6 +271,7 @@
 
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
+<script src="lib/urun-bul.js"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -559,6 +563,7 @@
       const u = el('div', 'urun');
       const b = el('div', 'bilgi2');
       b.appendChild(el('b', null, (i + 1) + '. ' + ([k.stok, k.olcu].filter(Boolean).join(' · ') || 'Ürün') + (k.siparis ? ' (Sipariş)' : '')));
+      if (k.cins) b.appendChild(el('div', 'bilgi', k.cins));
       b.appendChild(el('div', 'bilgi', [k.barkod ? 'Barkod ' + k.barkod : '', k.adet + ' × ' + tl(k.fiyat)].filter(Boolean).join(' · ')));
       u.appendChild(b); u.appendChild(el('span', 't', tl(k.adet * k.fiyat)));
       d4.appendChild(u);
@@ -633,7 +638,26 @@
     taslakSakla();
   });
 
-  function bosKalem() { return { barkod: '', stok: '', olcu: '', adet: '1', fiyat: '', siparis: false }; }
+  function bosKalem() { return { barkod: '', stok: '', olcu: '', cins: '', adet: '1', fiyat: '', siparis: false }; }
+
+  /* Stok kodu yazılınca ürünün adı, ölçüsü, fiyatı ve (sitede varsa) barkodu gelir; alanlar yine düzenlenebilir. */
+  function kalemUrunBul(x) {
+    const kod = String(x.stok || '').trim();
+    if (kod.length < 5 || kod === x._kod) return;
+    x._kod = kod; x._durum = 'araniyor'; kalemCiz();
+    hzUrunBul(kod, sor).then(u => {
+      if (x._kod !== kod || durum.kalemler.indexOf(x) < 0) return;
+      if (!u) { x._durum = 'yok'; x.cins = ''; }
+      else {
+        x.stok = u.sku; x._kod = u.sku; x.cins = u.cins;
+        if (u.olcu) x.olcu = u.olcu;
+        if (u.barkod && !x.barkod) x.barkod = u.barkod;
+        if (u.fiyat > 0) x.fiyat = sayiYaz(u.fiyat);
+        x._durum = u.stokta ? 'stokta' : 'stokdisi';
+      }
+      kalemCiz(); taslakSakla();
+    }).catch(() => { if (x._kod === kod) { x._durum = 'hata'; x._kod = ''; kalemCiz(); } });
+  }
   function bosOdeme(tutar) { return { sekil: '', tutar: tutar || '', taksit: '1', banka: '' }; }
 
   function girdi(deger, etiket, ozellik, degisti) {
@@ -674,8 +698,21 @@
       kart.appendChild(ust);
       const yan1 = el('div', 'alan yan');
       yan1.appendChild(girdi(x.barkod, 'Barkod', { inputmode: 'numeric' }, v => { x.barkod = v; taslakSakla(); }));
-      yan1.appendChild(girdi(x.stok, 'Stok kodu', { autocapitalize: 'characters' }, v => { x.stok = v; taslakSakla(); }));
+      const stokAlan = girdi(x.stok, 'Stok kodu', { autocapitalize: 'characters', spellcheck: 'false' }, (v, son) => {
+        x.stok = v; taslakSakla();
+        if (son) kalemUrunBul(x);
+      });
+      stokAlan.querySelector('input').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); } });
+      yan1.appendChild(stokAlan);
       kart.appendChild(yan1);
+      const mesaj = {
+        araniyor: ['', 'Ürün aranıyor…'],
+        stokta: ['iyi', '✓ ' + (x.cins || '') + ' · stokta'],
+        stokdisi: ['uyari', (x.cins || '') + ' · stokta görünmüyor'],
+        yok: ['uyari', 'Bu stok kodu bulunamadı; bilgileri elle girin.'],
+        hata: ['uyari', 'Ürün bilgisine ulaşılamadı; bilgileri elle girin.']
+      }[x._durum] || (x.cins ? ['', x.cins] : null);
+      if (mesaj) kart.appendChild(el('div', 'urun-bilgi' + (mesaj[0] ? ' ' + mesaj[0] : ''), mesaj[1]));
       kart.appendChild(girdi(x.olcu, 'Ölçü', { placeholder: 'örn. 200x300' }, v => { x.olcu = v; taslakSakla(); }));
       const yan2 = el('div', 'alan yan');
       const adet = girdi(x.adet, 'Adet', { inputmode: 'numeric', class: 'sayi' }, v => { x.adet = v; ozetCiz(); taslakSakla(); });
@@ -781,7 +818,7 @@
     $('fVn').value = s.faturaFarkli ? (s.kimlikNo || '') : '';
     tcIpucu();
     durum.kalemler = (s.kalemler && s.kalemler.length ? s.kalemler : [bosKalem()]).map(k => ({
-      barkod: k.barkod || '', stok: k.stok || '', olcu: k.olcu || '', adet: String(k.adet || 1),
+      barkod: k.barkod || '', stok: k.stok || '', olcu: k.olcu || '', cins: k.cins || '', _kod: k.stok || '', adet: String(k.adet || 1),
       fiyat: typeof k.fiyat === 'number' ? sayiYaz(k.fiyat) : (k.fiyat || ''), siparis: !!k.siparis }));
     durum.odemeler = (s.odemeler || []).map(o => ({ sekil: o.sekil || '', tutar: typeof o.tutar === 'number' ? sayiYaz(o.tutar) : (o.tutar || ''), taksit: String(o.taksit || 1), banka: o.banka || '' }));
     if (!durum.odemeler.length && !s.no) durum.odemeler = [bosOdeme()];
@@ -794,7 +831,7 @@
     v.eposta = epostaDuzelt(v.eposta); v.fEposta = epostaDuzelt(v.fEposta);
     v.kimlikNo = (durum.faturaFarkli ? $('fVn').value : $('fTc').value).replace(/\D/g, '');
     v.cari = durum.cari || '';
-    v.kalemler = durum.kalemler.map(k => ({ barkod: k.barkod.trim(), stok: k.stok.trim(), olcu: k.olcu.trim(), adet: Math.round(Number(String(k.adet).replace(',', '.'))), fiyat: sayiOku(k.fiyat), siparis: k.siparis }))
+    v.kalemler = durum.kalemler.map(k => ({ barkod: k.barkod.trim(), stok: k.stok.trim(), olcu: k.olcu.trim(), cins: (k.cins || '').trim(), adet: Math.round(Number(String(k.adet).replace(',', '.'))), fiyat: sayiOku(k.fiyat), siparis: k.siparis }))
       .filter(k => k.barkod || k.stok || k.olcu || k.fiyat > 0);
     v.odemeler = durum.odemeler.map(o => ({ sekil: o.sekil, tutar: sayiOku(o.tutar), taksit: Number(o.taksit) || 1, banka: o.sekil === 'Kredi kartı' ? (o.banka || '') : '' }))
       .filter(o => o.sekil || o.tutar > 0);
@@ -808,7 +845,7 @@
     clearTimeout(taslakZaman);
     taslakZaman = setTimeout(() => {
       if (durum.duzenlenen || $('formKatman').hidden) return;
-      const v = formOku(); v.kalemler = durum.kalemler; v.odemeler = durum.odemeler; v.tc = $('fTc').value; v.vn = $('fVn').value;
+      const v = formOku(); v.kalemler = durum.kalemler.map(k => { const c = Object.assign({}, k); delete c._durum; return c; }); v.odemeler = durum.odemeler; v.tc = $('fTc').value; v.vn = $('fVn').value;
       yaz(TASLAK, JSON.stringify(v)); $('taslakSil').hidden = false;
     }, 300);
   }

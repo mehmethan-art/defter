@@ -153,7 +153,13 @@
   .etiket-tekrar{border:0;background:none;color:var(--vurgu);font-weight:600;padding:0;margin-left:6px;cursor:pointer;font-size:13px}
   .etiket-ekle-cift{display:flex;gap:8px;margin-top:10px}
   .etiket-ekle-cift .etiket-ekle{margin-top:0;flex:1}
-  .etiket-ekle-cift .etiket-ekle:last-child{flex:0 0 38%}
+  .etiket-ekle-cift .etiket-ekle{padding:14px 8px}
+  .etiket-stok{display:block;width:100%;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--cizgi);border-radius:10px;margin:0 0 6px;min-height:40px;background:#fff;text-transform:uppercase}
+  .etiket-stok:focus{outline:2px solid var(--vurgu);outline-offset:-1px}
+  .etiket-bilgi{font-size:13px;color:var(--soluk);margin:0 0 6px;line-height:1.3}
+  .etiket-bilgi.iyi{color:#2e6b34;font-weight:600}
+  .etiket-bilgi.uyari{color:#8a5a00}
+  .etiket-foto.bos{border:1px dashed var(--soluk);background:#fff;font-size:12px;color:var(--soluk)}
   .etiket-ekle{width:100%;border:1px dashed var(--soluk);border-radius:14px;background:none;padding:14px;font-weight:600;cursor:pointer;color:var(--yazi);margin-top:10px}
   .etiket-toplam{font-size:14px;color:var(--soluk);margin-top:8px}
   .hali-durum{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px dashed var(--cizgi);padding-top:8px}
@@ -265,7 +271,7 @@
       <h3 id="etiketBaslik">Verilen halılar</h3>
       <div class="bilgi" style="margin:-6px 0 12px">Her halı için etiketin fotoğrafını çekin, adedini yazın. Halı dönünce ya da satılınca durumunu değiştirin.</div>
       <div class="etiketler" id="etiketler" aria-labelledby="etiketBaslik"></div>
-      <div class="etiket-ekle-cift" id="etiketEkle"><button type="button" class="etiket-ekle" id="etiketCek">📸 Halı ekle · Çek</button><button type="button" class="etiket-ekle" id="etiketGaleri">🖼️ Galeriden</button></div>
+      <div class="etiket-ekle-cift" id="etiketEkle"><button type="button" class="etiket-ekle" id="etiketCek">📸 Çek</button><button type="button" class="etiket-ekle" id="etiketGaleri">🖼️ Galeri</button><button type="button" class="etiket-ekle" id="etiketKodla">⌨️ Stok kodu</button></div>
       <input type="file" id="etiketDosya" accept="image/*" hidden>
         <input type="file" id="etiketKamera" accept="image/*" capture="environment" hidden>
       <div class="etiket-toplam" id="etiketToplam" hidden></div>
@@ -286,6 +292,7 @@
 
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
+<script src="lib/urun-bul.js"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -431,7 +438,7 @@
     r.className = 'rozet ' + (gec ? 'd-gecikti' : k.durum === 'Açık' ? 'd-acik' : k.durum === 'Kapandı' ? 'd-kapandi' : 'd-iptal');
     c.querySelector('.no').textContent = k.no;
     const oz = c.querySelector('.ozet');
-    const cesit = new Set(k.halilar.map(h => h.f)).size;
+    const cesit = new Set(k.halilar.map(h => h.f || h.k)).size;
     oz.textContent = adetToplam(k.halilar) + ' halı' + (cesit > 1 ? ' (' + cesit + ' çeşit)' : '');
     if (k.cari === 'Yeni') { const y = document.createElement('span'); y.className = 'rozet cari-yeni'; y.style.marginLeft = '8px'; y.textContent = 'Yeni cari'; oz.appendChild(y); }
     const dz = c.querySelector('.durumlar-ozet');
@@ -482,7 +489,7 @@
 
   function kayitDurumCiz() {
     const k = durum.duzenlenen; if (!k) return;
-    const acikVar = satirlar.some(e => e.f && e.r === 'emanette');
+    const acikVar = satirlar.some(e => (e.f || e.k) && e.r === 'emanette');
     const d = iptal ? 'İptal' : acikVar ? 'Açık' : 'Kapandı';
     const r = $('kayitDurum');
     r.textContent = d === 'Açık' ? 'Emanette' : d === 'Kapandı' ? 'Kapandı · tüm halılar döndü ya da satıldı' : 'İptal';
@@ -505,7 +512,8 @@
     seciliVeren = v.veren || durum.kim;
     seciliCari = v.cari || '';
     iptal = !!k && k.durum === 'İptal';
-    satirlar = (v.halilar || []).map(h => ({ anahtar: ++sayac, f: h.f, a: h.a, r: h.r || 'emanette', durum: 'tamam' }));
+    satirlar = (v.halilar || []).map(h => ({ anahtar: ++sayac, f: h.f || '', a: h.a, r: h.r || 'emanette', durum: 'tamam',
+      k: h.k || '', c: h.c || '', o: h.o || '', p: h.p || 0, _kod: h.k || '' }));
     $('durumBlok').hidden = !k;
     verenCiz(); cariCiz(); satirCiz(); kayitDurumCiz();
     $('taslakBilgi').hidden = !taslak;
@@ -559,11 +567,11 @@
 
   /* ---------- Halı satırları: etiket fotoğrafı + adet + durum ---------- */
   function toplamCiz() {
-    const t = $('etiketToplam'), hazir = satirlar.filter(e => e.f);
+    const t = $('etiketToplam'), hazir = satirlar.filter(e => e.f || e.k);
     t.hidden = !hazir.length;
     if (!hazir.length) return;
     const parca = ['emanette', 'satildi', 'geldi'].map(x => { const n = adetToplam(hazir.filter(e => e.r === x)); return n ? n + ' ' + HALI_KISA[x] : ''; }).filter(Boolean);
-    t.textContent = 'Toplam: ' + new Set(hazir.map(e => e.f)).size + ' çeşit, ' + adetToplam(hazir) + ' adet' + (durum.duzenlenen ? ' · ' + parca.join(', ') : '');
+    t.textContent = 'Toplam: ' + new Set(hazir.map(e => e.f || e.k)).size + ' çeşit, ' + adetToplam(hazir) + ' adet' + (durum.duzenlenen ? ' · ' + parca.join(', ') : '');
   }
   function fotoGetir(id) {
     if (fotoBellek[id]) return Promise.resolve(fotoBellek[id]);
@@ -575,7 +583,7 @@
       const s = document.createElement('div');
       s.className = 'etiket-satir' + (e.durum === 'hata' ? ' hatali' : '');
       s.innerHTML = '<button type="button" class="etiket-foto"></button>' +
-        '<div class="etiket-orta"><div class="ust-yazi"></div><div class="adet">' +
+        '<div class="etiket-orta"><div class="ust-yazi"></div><input type="text" class="etiket-stok" placeholder="Stok kodu (isteğe bağlı)" autocomplete="off" autocapitalize="characters" spellcheck="false"><div class="etiket-bilgi" hidden></div><div class="adet">' +
         '<button type="button" class="eksi" aria-label="Adedi azalt">−</button>' +
         '<input type="number" inputmode="numeric" min="1" max="999" step="1">' +
         '<button type="button" class="arti" aria-label="Adedi artır">+</button></div></div>' +
@@ -583,14 +591,31 @@
       const foto = s.querySelector('.etiket-foto');
       foto.setAttribute('aria-label', (i + 1) + '. halının etiketini büyüt');
       const resim = e.yerel || fotoBellek[e.f];
-      if (resim) foto.style.backgroundImage = 'url("' + resim + '")';
+      if (!e.f && !e.yerel) { foto.classList.add('bos'); foto.textContent = '📷 Ekle'; foto.setAttribute('aria-label', (i + 1) + '. halıya etiket fotoğrafı ekle'); }
+      else if (resim) foto.style.backgroundImage = 'url("' + resim + '")';
       else if (e.f) {
         foto.innerHTML = '<span class="dur">Yükleniyor…</span>';
         fotoGetir(e.f).then(v => { foto.textContent = ''; foto.style.backgroundImage = 'url("' + v + '")'; })
           .catch(() => { foto.innerHTML = '<span class="dur">Görüntü açılmadı</span>'; });
       }
       if (e.durum === 'yukleniyor') { foto.classList.add('yukleniyor'); foto.innerHTML = '<span class="dur">Yükleniyor…</span>'; }
-      foto.addEventListener('click', () => buyukAc(e, i));
+      foto.addEventListener('click', () => { if (!e.f && !e.yerel) { fotoHedef = e; etiketSec('etiketKamera', true); } else buyukAc(e, i); });
+
+      // Stok kodu: yazılınca ürünün adı, ölçüsü ve fiyatı gelir
+      const st = s.querySelector('.etiket-stok'), bilgi = s.querySelector('.etiket-bilgi');
+      st.value = e.k || ''; st.setAttribute('aria-label', (i + 1) + '. halının stok kodu');
+      const ozet = [e.c, e.o ? e.o.replace('x', '×') + ' cm' : '', e.p ? tl(e.p) : ''].filter(Boolean).join(' · ');
+      const mesaj = {
+        araniyor: ['', 'Ürün aranıyor…'],
+        stokta: ['iyi', '✓ ' + ozet],
+        stokdisi: ['uyari', ozet + ' · stokta görünmüyor'],
+        yok: ['uyari', 'Bu stok kodu bulunamadı.'],
+        hata: ['uyari', 'Ürün bilgisine ulaşılamadı.']
+      }[e._durum] || (e.c ? ['', ozet] : null);
+      if (mesaj) { bilgi.hidden = false; bilgi.textContent = mesaj[1]; if (mesaj[0]) bilgi.classList.add(mesaj[0]); }
+      st.addEventListener('input', () => { e.k = st.value.toUpperCase(); degisti(); });
+      st.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); st.blur(); } });
+      st.addEventListener('blur', () => { e.k = st.value.trim().toUpperCase(); etiketUrunBul(e); });
 
       const ust = s.querySelector('.ust-yazi');
       if (e.durum === 'hata') {
@@ -599,7 +624,7 @@
         t.addEventListener('click', () => gonder(e)); ust.appendChild(t);
       } else ust.textContent = (i + 1) + '. halı · adet';
 
-      const inp = s.querySelector('input'), eksi = s.querySelector('.eksi');
+      const inp = s.querySelector('.adet input'), eksi = s.querySelector('.eksi');
       inp.value = e.a; inp.setAttribute('aria-label', (i + 1) + '. halının adedi');
       eksi.disabled = e.a <= 1;
       const ayarla = n => { e.a = Math.min(999, Math.max(1, Math.floor(n) || 1)); inp.value = e.a; eksi.disabled = e.a <= 1; toplamCiz(); degisti(); };
@@ -609,13 +634,13 @@
       inp.addEventListener('blur', () => ayarla(Number(inp.value)));
 
       s.querySelector('.etiket-sil').addEventListener('click', () => {
-        if (e.f && durum.duzenlenen && !confirm((i + 1) + '. halı bu kayıttan çıkarılsın mı? Halı döndüyse çıkarmak yerine “Geri geldi” seçin.')) return;
+        if ((e.f || e.k) && durum.duzenlenen && !confirm((i + 1) + '. halı bu kayıttan çıkarılsın mı? Halı döndüyse çıkarmak yerine “Geri geldi” seçin.')) return;
         satirlar = satirlar.filter(x => x !== e); satirCiz(); degisti();
       });
-      if (durum.duzenlenen && e.f) s.appendChild(durumYap(e, i));
+      if (durum.duzenlenen && (e.f || e.k)) s.appendChild(durumYap(e, i));
       kutu.appendChild(s);
     });
-    $('etiketCek').textContent = satirlar.length ? '📸 Bir halı daha · Çek' : '📸 Halı ekle · Çek';
+    $('etiketCek').textContent = '📸 Çek';
     $('etiketEkle').hidden = satirlar.length >= EN_FAZLA;
     toplamCiz(); kayitDurumCiz();
   }
@@ -636,7 +661,7 @@
       a.addEventListener('click', () => {
         if (satirlar.length >= EN_FAZLA) { tost('Bir emanette en çok ' + EN_FAZLA + ' halı satırı olabilir.', true); return; }
         e.a -= 1;
-        satirlar.splice(satirlar.indexOf(e) + 1, 0, { anahtar: ++sayac, f: e.f, a: 1, r: e.r, durum: 'tamam' });
+        satirlar.splice(satirlar.indexOf(e) + 1, 0, { anahtar: ++sayac, f: e.f, a: 1, r: e.r, durum: 'tamam', k: e.k, c: e.c, o: e.o, p: e.p, _kod: e._kod });
         satirCiz(); degisti();
       });
       d.appendChild(a);
@@ -668,16 +693,38 @@
       .catch(err => { e.durum = 'hata'; tost(err.message, true); })
       .finally(() => { if (satirlar.indexOf(e) >= 0 && !$('formKatman').hidden) satirCiz(); });
   }
-  function etiketSec(alan) {
-    if (satirlar.length >= EN_FAZLA) { tost('Bir emanette en çok ' + EN_FAZLA + ' halı satırı olabilir.', true); return; }
+  const tl = n => (Math.round(Number(n) * 100) / 100).toLocaleString('tr-TR') + ' ₺';
+  let fotoHedef = null;                         // fotoğrafsız (stok koduyla eklenmiş) satıra fotoğraf eklenirken
+  function etiketSec(alan, mevcutSatira) {
+    if (!mevcutSatira) { fotoHedef = null; if (satirlar.length >= EN_FAZLA) { tost('Bir emanette en çok ' + EN_FAZLA + ' halı satırı olabilir.', true); return; } }
     $(alan).value = ''; $(alan).click();
   }
+  function etiketUrunBul(e) {
+    const kod = String(e.k || '').trim();
+    if (!kod) { if (e._kod) { e.c = ''; e.o = ''; e.p = 0; e._kod = ''; e._durum = ''; satirCiz(); } return; }
+    if (kod.length < 5 || kod === e._kod) return;
+    e._kod = kod; e._durum = 'araniyor'; satirCiz();
+    hzUrunBul(kod, sor).then(u => {
+      if (e._kod !== kod || satirlar.indexOf(e) < 0) return;
+      if (!u) { e._durum = 'yok'; e.c = ''; e.o = ''; e.p = 0; }
+      else { e.k = u.sku; e._kod = u.sku; e.c = u.cins; e.o = u.olcu; e.p = u.fiyat; e._durum = u.stokta ? 'stokta' : 'stokdisi'; }
+      degisti(); if (!$('formKatman').hidden) satirCiz();
+    }).catch(() => { if (e._kod === kod) { e._durum = 'hata'; e._kod = ''; if (!$('formKatman').hidden) satirCiz(); } });
+  }
+  $('etiketKodla').addEventListener('click', () => {
+    if (satirlar.length >= EN_FAZLA) { tost('Bir emanette en çok ' + EN_FAZLA + ' halı satırı olabilir.', true); return; }
+    satirlar.push({ anahtar: ++sayac, f: '', a: 1, r: 'emanette', durum: 'tamam', k: '', c: '', o: '', p: 0 });
+    satirCiz(); degisti();
+    const son = $('etiketler').lastElementChild; if (son) son.querySelector('.etiket-stok').focus();
+  });
   /* Tablette (Android 14+) kamerasız dosya alanı yalnız galeriyi açar; Çek düğmesi kamerayı doğrudan açar */
   $('etiketCek').addEventListener('click', () => etiketSec('etiketKamera'));
   $('etiketGaleri').addEventListener('click', () => etiketSec('etiketDosya'));
   ['etiketDosya', 'etiketKamera'].forEach(alan => $(alan).addEventListener('change', () => {
     const dosya = $(alan).files[0]; if (!dosya) return;
+    const hedef = fotoHedef; fotoHedef = null;
     fotoKucult(dosya).then(veri => {
+      if (hedef && satirlar.indexOf(hedef) >= 0) { hedef.yerel = veri; hedef.istekId = rastgele(); gonder(hedef); return; }
       const e = { anahtar: ++sayac, f: '', a: 1, r: 'emanette', yerel: veri, durum: 'yukleniyor', istekId: rastgele() };
       satirlar.push(e); satirCiz(); gonder(e);
     }).catch(err => tost(err.message, true));
@@ -703,7 +750,11 @@
       musteri: $('fMusteri').value.trim(), telefon: $('fTelefon').value.trim(), cari: seciliCari,
       adres: $('fAdres').value.trim(), donus: $('fDonus').value, not: $('fNot').value.trim(), kim: durum.kim,
       iptal: iptal,
-      halilar: satirlar.filter(e => e.f).map(e => ({ f: e.f, a: e.a, r: e.r || 'emanette' }))
+      halilar: satirlar.filter(e => e.f || (e.k && e.k.trim())).map(e => {
+        const x = { f: e.f || '', a: e.a, r: e.r || 'emanette' };
+        if (e.k && e.k.trim()) { x.k = e.k.trim(); if (e.c) x.c = e.c; if (e.o) x.o = e.o; if (e.p) x.p = e.p; }
+        return x;
+      })
     };
   }
   function hataGoster(m) { $('formHata').hidden = false; $('formHata').textContent = m; $('formKatman').scrollTop = 0; }
@@ -725,7 +776,7 @@
     if (!v.musteri) eksik.push('müşteri adı');
     if (!v.telefon) eksik.push('telefon');
     if (!v.no && !v.cari) eksik.push('cari (mevcut / yeni)');
-    if (!v.halilar.length) eksik.push('en az bir halı (etiket fotoğrafıyla)');
+    if (!v.halilar.length) eksik.push('en az bir halı (etiket fotoğrafı ya da stok koduyla)');
     if (eksik.length) { hataGoster('Eksik: ' + eksik.join(', ') + '.'); return; }
     if (!durum.onayBekliyor && !v.no && !v.donus) { uyariGoster('Dönüş tarihi yazılmadı; geciken emanetler bu tarihe göre listelenir.'); return; }
     const btn = $('kaydetDugme');
