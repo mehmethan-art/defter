@@ -435,9 +435,9 @@
     const r = c.querySelector('.rozet'); r.textContent = k.durum; r.className = 'rozet ' + durumSinif(k.durum);
     c.querySelector('.no').textContent = k.no;
     const oz = c.querySelector('.ozet');
-    oz.append(k.halilar.length + ' halı · ');
+    oz.append(k.halilar.reduce((s, h) => s + (h.adet || 1), 0) + ' halı · ');
     const t = document.createElement('b'); t.textContent = tl(k.toplam); oz.appendChild(t);
-    c.querySelector('.halilar').textContent = k.halilar.map(h => [h.aciklama, h.en && h.boy ? h.en + '×' + h.boy : ''].filter(Boolean).join(' ') + ' (' + h.islemler.join(', ') + ')').join(' · ');
+    c.querySelector('.halilar').textContent = k.halilar.map(h => [(h.adet || 1) > 1 ? h.adet + ' ×' : '', h.aciklama, h.en && h.boy ? h.en + '×' + h.boy : ''].filter(Boolean).join(' ') + ' (' + h.islemler.join(', ') + ')').join(' · ');
     c.querySelector('.alt').textContent = 'Teslim alma: ' + gunYazi(k.tarih) + (k.alan ? ' · ' + k.alan : '') + (k.teslim ? ' · Teslim: ' + gunYazi(k.teslim) : '');
     c.addEventListener('click', () => formAc(k));
     return c;
@@ -467,7 +467,8 @@
   let halilar = [], haliSayac = 0, seciliDurum = 'Teslim alındı', seciliAlan = '';
   const fotoBellek = {};                         // Drive kimliği → görüntü (yalnız bu oturumda)
 
-  function bosHali() { return { anahtar: ++haliSayac, aciklama: '', en: '', boy: '', islemler: ['Yıkama'], fiyat: '', alis: [], donus: [] }; }
+  function bosHali() { return { anahtar: ++haliSayac, aciklama: '', en: '', boy: '', adet: '1', islemler: ['Yıkama'], fiyat: '', alis: [], donus: [] }; }
+  function adetOku(h) { const n = parseInt(String(h.adet == null ? '' : h.adet).replace(/\D/g, ''), 10); return n >= 1 ? n : 1; }
   function fotoNesne(f) { return { f: f, durum: 'tamam' }; }
 
   function alanCiz() {
@@ -499,7 +500,7 @@
     seciliAlan = v.alan || durum.kim;
     seciliDurum = v.durum || 'Teslim alındı';
     halilar = (v.halilar && v.halilar.length ? v.halilar : [null]).map(h => h ? {
-      anahtar: ++haliSayac, aciklama: h.aciklama || '', en: h.en || '', boy: h.boy || '',
+      anahtar: ++haliSayac, aciklama: h.aciklama || '', en: h.en || '', boy: h.boy || '', adet: String(h.adet || 1),
       islemler: (h.islemler || []).slice(), fiyat: h.fiyat ? String(h.fiyat).replace('.', ',') : '',
       alis: (h.alis || []).map(fotoNesne), donus: (h.donus || []).map(fotoNesne)
     } : bosHali());
@@ -572,8 +573,9 @@
         '<input type="text" inputmode="numeric" class="en" placeholder="En" aria-label="En (cm)"><span class="x">×</span>' +
         '<input type="text" inputmode="numeric" class="boy" placeholder="Boy" aria-label="Boy (cm)"><span class="cm">cm</span></div>' +
         '<div class="bilgi m2"></div></div>' +
+      '<div class="alan"><label class="bas">Adet <small>(aynı halıdan kaç tane alındı)</small></label><input type="text" inputmode="numeric" class="adet-g" autocomplete="off" style="max-width:120px;text-align:center"></div>' +
       '<div class="alan"><span class="bas">Yapılacak işlem <small>(birden fazla seçilebilir)</small></span><div class="cipler islemler"></div></div>' +
-      '<div class="alan"><label class="bas">Fiyat</label><div class="fiyat"><input type="text" inputmode="decimal" class="fiyat-g" placeholder="0" autocomplete="off"><span>₺</span></div></div>' +
+      '<div class="alan"><label class="bas">Fiyat <small>(bir adet için)</small></label><div class="fiyat"><input type="text" inputmode="decimal" class="fiyat-g" placeholder="0" autocomplete="off"><span>₺</span></div></div>' +
       '<div class="alan donus"><span class="bas">Halı geldiğinde fotoğraf <small>(yıkamadan dönünce)</small></span><div class="fotolar donus-f"></div></div>';
     d.querySelector('.hali-ust b').textContent = (i + 1) + '. halı';
     const sil = d.querySelector('.hali-sil');
@@ -591,7 +593,8 @@
     en.value = h.en; boy.value = h.boy;
     const m2Ciz = () => {
       const a = Number(h.en), b = Number(h.boy);
-      m2.textContent = a > 0 && b > 0 ? (Math.round(a * b / 100) / 100).toLocaleString('tr-TR') + ' m²' : '';
+      const n = adetOku(h), tek = Math.round(a * b / 100) / 100;
+      m2.textContent = a > 0 && b > 0 ? tek.toLocaleString('tr-TR') + ' m²' + (n > 1 ? ' · ' + n + ' adet: ' + (Math.round(tek * n * 100) / 100).toLocaleString('tr-TR') + ' m²' : '') : '';
     };
     [[en, 'en'], [boy, 'boy']].forEach(([inp, k]) => inp.addEventListener('input', () => {
       inp.value = inp.value.replace(/\D/g, '').slice(0, 4); h[k] = inp.value; m2Ciz(); degisti();
@@ -615,10 +618,16 @@
       ic.appendChild(b);
     });
 
-    const fi = d.querySelector('.fiyat-g'); fi.value = h.fiyat; fi.setAttribute('aria-label', (i + 1) + '. halının fiyatı');
+    const fi = d.querySelector('.fiyat-g'); fi.value = h.fiyat; fi.setAttribute('aria-label', (i + 1) + '. halının bir adet fiyatı');
     const fOz = d.querySelector('.fiyat-ozet');
-    const fOzCiz = () => { const n = sayiOku(h.fiyat); fOz.textContent = h.fiyat && !isNaN(n) ? tl(n) : ''; };
+    const fOzCiz = () => {
+      const n = sayiOku(h.fiyat), a = adetOku(h);
+      fOz.textContent = h.fiyat && !isNaN(n) ? (a > 1 ? a + ' × ' + tl(n) + ' = ' + tl(n * a) : tl(n)) : (a > 1 ? a + ' adet' : '');
+    };
     fi.addEventListener('input', () => { h.fiyat = fi.value; fOzCiz(); degisti(); });
+    const ad = d.querySelector('.adet-g'); ad.value = h.adet || '1'; ad.setAttribute('aria-label', (i + 1) + '. halının adedi');
+    ad.addEventListener('input', () => { ad.value = ad.value.replace(/\D/g, '').slice(0, 2); h.adet = ad.value; fOzCiz(); m2Ciz(); degisti(); });
+    ad.addEventListener('blur', () => { if (!ad.value || ad.value === '0') { ad.value = '1'; h.adet = '1'; fOzCiz(); m2Ciz(); degisti(); } });
     fOzCiz();
 
     fotolarCiz(d.querySelector('.alis'), h, 'alis', i);
@@ -720,9 +729,9 @@
 
   /* ---------- Toplam ve kaydet ---------- */
   function toplamCiz() {
-    let t = 0, m2 = 0;
-    halilar.forEach(h => { const n = sayiOku(h.fiyat); if (!isNaN(n)) t += n; if (h.en > 0 && h.boy > 0) m2 += h.en * h.boy / 10000; });
-    $('toplamYazi').textContent = halilar.length + ' halı' + (m2 ? ' · ' + (Math.round(m2 * 100) / 100).toLocaleString('tr-TR') + ' m²' : '');
+    let t = 0, m2 = 0, adet = 0;
+    halilar.forEach(h => { const a = adetOku(h), n = sayiOku(h.fiyat); adet += a; if (!isNaN(n)) t += n * a; if (h.en > 0 && h.boy > 0) m2 += h.en * h.boy / 10000 * a; });
+    $('toplamYazi').textContent = adet + ' halı' + (m2 ? ' · ' + (Math.round(m2 * 100) / 100).toLocaleString('tr-TR') + ' m²' : '');
     $('toplamTutar').textContent = tl(t);
   }
 
@@ -735,7 +744,7 @@
       durum: durum.duzenlenen ? seciliDurum : 'Teslim alındı',
       teslim: $('fTeslim').value, not: $('fNot').value.trim(), kim: durum.kim,
       halilar: halilar.map(h => ({
-        aciklama: h.aciklama.trim(), en: Number(h.en) || 0, boy: Number(h.boy) || 0, islemler: h.islemler.slice(),
+        aciklama: h.aciklama.trim(), en: Number(h.en) || 0, boy: Number(h.boy) || 0, adet: adetOku(h), islemler: h.islemler.slice(),
         fiyat: isNaN(sayiOku(h.fiyat)) ? 0 : sayiOku(h.fiyat),
         alis: h.alis.filter(p => p.f).map(p => p.f), donus: h.donus.filter(p => p.f).map(p => p.f)
       }))
@@ -787,7 +796,7 @@
         durum.yikamalar = [k].concat((durum.yikamalar || []).filter(x => x.no !== k.no));
         if (aramaSonucu) aramaSonucu = aramaSonucu.map(x => x.no === k.no ? k : x);
         formKapat(); ciz(); listeYukle(true);
-        tost(v.no ? k.no + ' güncellendi' : k.no + ' kaydedildi · ' + k.halilar.length + ' halı, ' + tl(k.toplam));
+        tost(v.no ? k.no + ' güncellendi' : k.no + ' kaydedildi · ' + k.halilar.reduce((s, h) => s + (h.adet || 1), 0) + ' halı, ' + tl(k.toplam));
       })
       .catch(err => hataGoster(err.message))
       .finally(() => { btn.disabled = false; btn.textContent = durum.onayBekliyor ? 'Yine de kaydet' : 'Kaydet'; });
