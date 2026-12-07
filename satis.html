@@ -567,6 +567,7 @@
       b.appendChild(el('div', 'bilgi', [k.barkod ? 'Barkod ' + k.barkod : '', k.adet + ' × ' + tl(k.fiyat)].filter(Boolean).join(' · ')));
       u.appendChild(b); u.appendChild(el('span', 't', tl(k.adet * k.fiyat)));
       d4.appendChild(u);
+      if (k.stok) hzGorselEkle(b, k.stok, sor);
     });
     const oz = el('div', 'ozet');
     const sat = (a, b, cls) => { const r = el('div', cls); r.appendChild(el('span', null, a)); r.appendChild(el('span', null, b)); oz.appendChild(r); };
@@ -712,7 +713,10 @@
         yok: ['uyari', 'Bu stok kodu bulunamadı; bilgileri elle girin.'],
         hata: ['uyari', 'Ürün bilgisine ulaşılamadı; bilgileri elle girin.']
       }[x._durum] || (x.cins ? ['', x.cins] : null);
-      if (mesaj) kart.appendChild(el('div', 'urun-bilgi' + (mesaj[0] ? ' ' + mesaj[0] : ''), mesaj[1]));
+      if (mesaj) {
+        const bilgi = kart.appendChild(el('div', 'urun-bilgi' + (mesaj[0] ? ' ' + mesaj[0] : ''), mesaj[1]));
+        if (x.cins && x.stok) hzGorselEkle(bilgi, x.stok, sor);
+      }
       kart.appendChild(girdi(x.olcu, 'Ölçü', { placeholder: 'örn. 200x300' }, v => { x.olcu = v; taslakSakla(); }));
       const yan2 = el('div', 'alan yan');
       const adet = girdi(x.adet, 'Adet', { inputmode: 'numeric', class: 'sayi' }, v => { x.adet = v; ozetCiz(); taslakSakla(); });

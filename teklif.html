@@ -259,6 +259,7 @@
 <div id="pdfSahne" aria-hidden="true"></div>
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
+<script src="lib/urun-bul.js"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -461,6 +462,7 @@
         if (k.adet > 1) alt.push(k.adet + ' adet');
         b.appendChild(el('div', 'bilgi', alt.filter(Boolean).join(' · ')));
         u.appendChild(b); u.appendChild(el('span', 't', tl(kalemTutar(k)))); d2.appendChild(u);
+        if (k.stok) hzGorselEkle(b, k.stok, sor);
       });
     });
     const oz = el('div', 'ozet');
@@ -507,49 +509,9 @@
   }
 
   /* ---- Siteden ürün (stok kodu) ----
-     halicizade.com tarayıcıdan okumaya (CORS) izin vermiyor; Shopify'ın herkese açık arama ve ürün JSON'u
-     callback ile (JSONP) okunuyor. Yalnız sitede yayında olan ürünler bulunur. */
-  const SITE = 'https://www.halicizade.com';
-  function jsonp(url) {
-    return new Promise((coz, red) => {
-      const ad = '__hz' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      const s = document.createElement('script');
-      const bitir = () => { clearTimeout(z); delete window[ad]; s.remove(); };
-      const z = setTimeout(() => { bitir(); red(new Error('Siteye ulaşılamadı')); }, 10000);
-      window[ad] = d => { bitir(); coz(d); };
-      s.onerror = () => { bitir(); red(new Error('Siteye ulaşılamadı')); };
-      s.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + ad;
-      document.head.appendChild(s);
-    });
-  }
-  const siteBellek = {};
-  function siteBul(kod) {
-    kod = String(kod || '').trim().toUpperCase().replace(/\s+/g, '');
-    if (siteBellek[kod]) return siteBellek[kod];
-    const ara = SITE + '/search/suggest.json?q=' + encodeURIComponent(kod) +
-      '&resources[type]=product&resources[limit]=5&resources[options][fields]=variants.sku';
-    const uyar = sku => { const x = String(sku || '').toUpperCase(); return x === kod || x.split('.')[0] === kod; };
-    const sonuc = jsonp(ara).catch(() => ({})).then(d => {
-      const urunler = ((d.resources || {}).results || {}).products || [];
-      let zincir = Promise.resolve(null);
-      urunler.slice(0, 5).forEach(u => {
-        zincir = zincir.then(bulunan => bulunan || jsonp(SITE + '/products/' + encodeURIComponent(u.handle) + '.json').then(pj => {
-          const v = ((pj.product || {}).variants || []).find(x => uyar(x.sku));
-          if (!v) return null;
-          const metin = [v.option1, v.option2, v.option3, v.title, pj.product.title].join(' ');
-          const m = metin.match(/(\d{2,4})\s*[xX×]\s*(\d{2,4})/);
-          return { sku: v.sku, cins: pj.product.title, en: m ? Number(m[1]) : 0, boy: m ? Number(m[2]) : 0,
-            fiyat: Number(v.price) || Number(u.price) || 0, stokta: u.available !== false };
-        }).catch(() => null));
-      });
-      return zincir;
-    });
-    // Sitede yayında değilse (gizli, taslak, arşiv) Drive'daki katalogda ara
-    const tum = sonuc.then(u => u || sor({ islem: 'urunBul', q: kod }).then(r => r.urun || null));
-    siteBellek[kod] = tum;
-    tum.catch(() => { delete siteBellek[kod]; });
-    return tum;
-  }
+     Bulunan ürünün küçük resmi yanında görünür; dokununca büyür. */
+  // Ortak ürün bulma (lib/urun-bul.js): önce sitede yayında olanlar, yoksa Drive'daki günlük katalog (gizli, taslak, arşiv)
+  function siteBul(kod) { return hzUrunBul(kod, sor); }
   function kalemSitedenDoldur(x) {
     const kod = String(x.stok || '').trim();
     if (kod.length < 5) { x._durum = ''; return; }
@@ -639,13 +601,16 @@
         yok: ['uyari', 'Bu stok kodu bulunamadı. Detayları elle girin.'],
         hata: ['uyari', 'Siteye ulaşılamadı. Detayları elle girin ya da "Getir"e tekrar basın.']
       }[x._durum];
-      kart.appendChild(el('div', 'site-durum' + (mesaj && mesaj[0] ? ' ' + mesaj[0] : ''), mesaj ? mesaj[1] : 'Stokta değilse ya da kodu yoksa boş bırakıp aşağıyı doldurun.'));
+      const sd = kart.appendChild(el('div', 'site-durum' + (mesaj && mesaj[0] ? ' ' + mesaj[0] : ''), mesaj ? mesaj[1] : 'Stokta değilse ya da kodu yoksa boş bırakıp aşağıyı doldurun.'));
+      if (!x.site && x.stok && x.cins && x._durum !== 'araniyor') hzGorselEkle(sd, x.stok, sor);
 
       if (x.site) {
         const sk = el('div', 'site-kart');
-        sk.appendChild(el('b', null, x.cins));
+        const ic = sk.appendChild(el('div'));
+        ic.appendChild(el('b', null, x.cins));
         const xo = kalemOku(x);
-        sk.appendChild(el('div', 'bilgi', [olcuYaz(xo), tl(xo.fiyat)].filter(Boolean).join(' · ')));
+        ic.appendChild(el('div', 'bilgi', [olcuYaz(xo), tl(xo.fiyat)].filter(Boolean).join(' · ')));
+        hzGorselEkle(ic, x.stok, sor);
         const elle = el('button', 'baglanti', 'Elle düzenle'); elle.type = 'button';
         elle.addEventListener('click', () => { x.site = false; x._durum = ''; kalemCiz(); taslakSakla(); });
         sk.appendChild(elle);

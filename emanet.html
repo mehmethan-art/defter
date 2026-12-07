@@ -613,6 +613,7 @@
         hata: ['uyari', 'Ürün bilgisine ulaşılamadı.']
       }[e._durum] || (e.c ? ['', ozet] : null);
       if (mesaj) { bilgi.hidden = false; bilgi.textContent = mesaj[1]; if (mesaj[0]) bilgi.classList.add(mesaj[0]); }
+      if (e.c && e.k && e._durum !== 'araniyor') hzGorselEkle(bilgi, e.k, sor);
       st.addEventListener('input', () => { e.k = st.value.toUpperCase(); degisti(); });
       st.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); st.blur(); } });
       st.addEventListener('blur', () => { e.k = st.value.trim().toUpperCase(); etiketUrunBul(e); });
