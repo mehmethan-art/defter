@@ -329,7 +329,9 @@
   const L = {"tedarikci": ["Halıcızade", "Doğuş Halı", "Eko Halı", "Empera", "Onno/Tibet", "Baylar", "Mezat", "Diğer"], "urunTipi": ["El Dokuması Halı", "El Dokuma Kilim", "Tezgah Dokuma Halı", "Tezgah Dokuma Kilim", "El Örmesi Halı", "Hand Tufted Halı", "Makine Halısı", "Makine Dokuma Kilim", "Dijital Baskı Halı", "Deri Halı", "Deri - Post Halı", "Post", "Seccade", "Deri Yastık", "Aksesuar"], "uretimYeri": ["Türkiye", "Hindistan", "Afganistan", "Pakistan", "İran", "Nepal", "Diğer"], "tarz": ["Klasik", "Otantik", "Modern"], "renk": ["Antrasit", "Bakır", "Bej", "Beyaz", "Bordo", "Gri", "Kahverengi", "Kırmızı", "Krem", "Lacivert", "Mavi", "Mor", "Pembe", "Rengarenk", "Sarı", "Siyah", "Terra", "Turkuaz", "Turuncu", "Vizon", "Yeşil"], "iplik": ["Yün", "İpek", "Pamuk", "Viskon", "Bambu Viskon", "Tencel®", "Kendir", "Jüt / Hasır", "Akrilik / Sentetik", "Deri", "Kuzu Postu"], "desen": ["Afgan", "Anadolu", "Çerçeve", "Çiçek", "Çizgi", "Damask", "Etnik", "Geometrik", "Hereke", "İskandinav", "Karabağ", "Memlük", "Patchwork", "Sade", "Soyut", "Uşak", "Vintage", "Yağcıbedir", "Diğer"], "temizlik": ["Profesyonel Yıkama", "Makinede Yıkanabilir", "Silinebilir"], "kondisyon": ["Yeni", "Temiz İkinci El", "Sandık Yenisi"], "paraBirimi": ["TL", "USD", "EUR"], "seri": ["Akasya", "Anadolu Şal", "Başbaşa", "Çınar", "Efsun", "Gessi", "Günyolu", "Harem", "Heritage", "Huş", "Kadim", "Kamelya", "Kehribar", "Kendir", "Leylak", "Liora", "Maison", "Meşe", "Mihman", "Nar", "Nostalji", "Ottoman", "Pinhan", "Rast", "Retro", "Sekoya", "Sisal", "Şahzade", "Taftan", "Tempus", "Velvet", "Versace", "Zade", "Zara", "Zima"]};
   function sunucu(govde, deneme) {
     deneme = deneme || 0;
-    return fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(govde) })
+    return fetch(EXEC, Object.assign({ method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(govde) },
+      // Google bazen dakikalarca yanıt vermiyor: 30 sn'de kesip yeniden dener (kayıtlar aynı kimlikle gittiği için çift açılmaz)
+      window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(govde.islem === 'katalog' ? 90000 : 30000) } : {}))
       .then(r => r.json())
       .then(r => { if (!r.ok) { const e = new Error(r.hata || 'Sunucu hatası'); e.sunucu = true; throw e; } return r; })
       .catch(e => {
@@ -589,7 +591,7 @@
   function gonder() {
     const btn = $('ileri'); btn.disabled = true; btn.textContent = 'Gönderiliyor…'; $('geri').disabled = true;
     const veri = veriTopla();
-    veri.istekId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    veri.istekId = window.hzIstekId ? hzIstekId(veri) : Date.now().toString(36) + Math.random().toString(36).slice(2);
     sunucu({ islem: 'kaydet', veri: veri })
       .then(r => {
         btn.disabled = false; $('geri').disabled = false;
@@ -733,6 +735,6 @@
 <script>
   if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 </script>
-<script src="lib/surum.js?v=29"></script>
+<script src="lib/surum.js?v=30"></script>
 </body>
 </html>

@@ -259,7 +259,7 @@
 <div id="pdfSahne" aria-hidden="true"></div>
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
-<script src="lib/urun-bul.js?v=29"></script>
+<script src="lib/urun-bul.js?v=30"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -327,10 +327,12 @@
   function sor(govde, deneme) {
     deneme = deneme || 0;
     govde.kod = durum.kod;
-    return fetch(EXEC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(govde) })
+    return fetch(EXEC, Object.assign({ method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(govde) },
+      // Google bazen dakikalarca yanıt vermiyor: 30 sn'de kesip yeniden dener (kayıtlar aynı kimlikle gittiği için çift açılmaz)
+      window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(govde.islem === 'katalog' ? 90000 : 30000) } : {}))
       .then(r => r.json())
       .catch(() => {
-        if (deneme >= 2) throw new Error('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.');
+        if (deneme >= 2) throw new Error('Sunucu yanıt vermedi (internet ya da Google tarafı yavaş). Bir dakika sonra tekrar deneyin; kayıt yapılmışsa ikinci kez açılmaz.');
         return new Promise(c => setTimeout(c, 1200 * (deneme + 1))).then(() => sor(govde, deneme + 1));
       })
       .then(r => {
@@ -792,7 +794,7 @@
       if (k.birim === 'm2' && !(k.en > 0 && k.boy > 0)) return formHata(ad + 'm² fiyatı için en ve boy yazın ya da "Adet / sabit fiyat" seçin.');
     }
     const btn = $('kaydetDugme'); btn.disabled = true; btn.textContent = 'Kaydediliyor…';
-    sor({ islem: 'teklifKaydet', veri: v, istekId: Date.now().toString(36) + Math.random().toString(36).slice(2) })
+    sor({ islem: 'teklifKaydet', veri: v, istekId: (window.hzIstekId ? hzIstekId(v) : Date.now().toString(36) + Math.random().toString(36).slice(2)) })
       .then(r => {
         clearTimeout(taslakZaman);
         if (!durum.duzenlenen) yaz(TASLAK, '');
@@ -970,6 +972,6 @@
 })();
 if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 </script>
-<script src="lib/surum.js?v=29"></script>
+<script src="lib/surum.js?v=30"></script>
 </body>
 </html>
