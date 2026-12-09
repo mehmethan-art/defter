@@ -236,7 +236,7 @@
         <div><label class="bas" for="fProje">Kurumsal proje iskontosu (%)</label><input type="text" id="fProje" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
         <div><label class="bas" for="fHavale">Havale ödeme iskontosu (%)</label><input type="text" id="fHavale" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
       </div>
-      <div class="bilgi" id="iskBilgi">Önce proje iskontosu, sonra havale iskontosu uygulanır. Havale iskontosu yoksa teklife "kredi kartına 3 taksit" yazılır.</div>
+      <div class="bilgi" id="iskBilgi">Teklifte oranlar görünmez, yalnız iskontolu tutarlar yazılır ve yuvarlanır (100 bine kadar binliğe, 500 bine kadar 5 binliğe, 1,5 milyona kadar 10 binliğe aşağı; 3 milyona kadar 30 binliğe, üstü 50 binliğe yukarı).</div>
     </div>
 
     <div class="blok">
@@ -259,7 +259,7 @@
 <div id="pdfSahne" aria-hidden="true"></div>
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
-<script src="lib/urun-bul.js?v=30"></script>
+<script src="lib/urun-bul.js?v=31"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -315,10 +315,29 @@
     kalemler.forEach(k => { if (!(k.grup in top)) { sira.push(k.grup); top[k.grup] = 0; } top[k.grup] = Math.round((top[k.grup] + kalemTutar(k)) * 100) / 100; });
     return sira.map(g => ({ grup: g, toplam: top[g] }));
   }
-  /** İskontolar sırayla: önce kurumsal proje, sonra havale; tam TL'ye yuvarlanır (sunucuyla aynı). */
+  /** İskontolu tutar yuvarlaması (Mehmethan, 09.12.2026; sunucuyla aynı):
+      100.000'e kadar 1.000'e aşağı · 500.000'e kadar 5.000'e aşağı · 1.500.000'e kadar 10.000'e aşağı ·
+      3.000.000'a kadar 30.000'e yukarı · üstü 50.000'e yukarı. */
+  function yuvarla(x) {
+    if (!(x > 0)) return 0;
+    if (x <= 100000) return Math.floor(x / 1000) * 1000;
+    if (x <= 500000) return Math.floor(x / 5000) * 5000;
+    if (x <= 1500000) return Math.floor(x / 10000) * 10000;
+    if (x <= 3000000) return Math.ceil(x / 30000) * 30000;
+    return Math.ceil(x / 50000) * 50000;
+  }
+  /** İskontolar sırayla: önce kurumsal proje, sonra havale (yuvarlanmış proje fiyatı üzerinden); iskontolu tutarlar yuvarlanır. */
   function iskonto(toplam, proje, havale) {
-    const p = Math.round(toplam * (1 - (proje || 0) / 100));
-    return { proje: p, havale: Math.round(p * (1 - (havale || 0) / 100)) };
+    const p = proje ? yuvarla(toplam * (1 - proje / 100)) : toplam;
+    return { proje: p, havale: havale ? yuvarla(p * (1 - havale / 100)) : p };
+  }
+  /** Müşteriye görünen satırlar: oran yok, yalnız tutarlar. [etiket, tutar, vurgu] */
+  function fiyatSatirlari(toplam, p, h) {
+    const i = iskonto(toplam, p, h);
+    if (p && h) return [['Toplam', toplam], ['Kurumsal proje fiyatı (kredi kartına 3 taksit)', i.proje], ['Proje havale fiyatı', i.havale, true]];
+    if (p) return [['Toplam', toplam], ['Kurumsal proje fiyatı (kredi kartına 3 taksit)', i.proje, true]];
+    if (h) return [['Toplam (kredi kartına 3 taksit)', toplam], ['Havale fiyatı', i.havale, true]];
+    return [['Toplam', toplam, true]];
   }
   function oranYaz(n) { return '%' + sayiYaz(n); }
   function el(tag, cls, metin) { const e = document.createElement(tag); if (cls) e.className = cls; if (metin != null) e.textContent = metin; return e; }
@@ -471,7 +490,7 @@
     const sat = (a, b, cls) => { const r = el('div', cls); r.appendChild(el('span', null, a)); r.appendChild(el('span', null, b)); oz.appendChild(r); };
     if (t.alternatif) grp.forEach(gr => iskontoSatirlari(sat, gr.toplam, t.projeIsk, t.havaleIsk, gr.grup + ' toplamı'));
     else iskontoSatirlari(sat, t.toplam, t.projeIsk, t.havaleIsk, 'Toplam');
-    sat('Ödeme', t.havaleIsk > 0 ? 'Havale/EFT' : 'Havale/EFT ya da kredi kartına 3 taksit');
+    sat('Ödeme', 'Havale/EFT ya da kredi kartına 3 taksit');
     d2.appendChild(oz); g.appendChild(d2);
 
     if (t.odemeKosulu || t.not) {
@@ -495,12 +514,10 @@
 
   /** Toplam → proje iskontosu → havale iskontosu satırları (ekran özeti için). */
   function iskontoSatirlari(sat, toplam, p, h, baslik) {
-    const i = iskonto(toplam, p, h);
-    sat(baslik, tl(toplam), p || h ? null : 'buyuk');
-    if (p) sat('Kurumsal proje iskontosu (' + oranYaz(p) + ')', '−' + tl(toplam - i.proje));
-    if (p && h) sat('Proje fiyatı', tl(i.proje));
-    if (h) sat('Havale ödeme iskontosu (' + oranYaz(h) + ')', '−' + tl(i.proje - i.havale));
-    if (p || h) sat(h ? 'Havale ile ödenecek' : 'Proje fiyatı', tl(i.havale), 'buyuk vurgu');
+    fiyatSatirlari(toplam, p, h).forEach(([a, v, vurgu], n) => {
+      const ad = n === 0 && baslik !== 'Toplam' ? a.replace('Toplam', baslik) : a;
+      sat(ad, tl(v), vurgu ? (p || h ? 'buyuk vurgu' : 'buyuk') : null);
+    });
   }
 
   function durumIslem(t, yeni, btn) {
@@ -885,12 +902,8 @@
     const kutu = el('div', 'pdf-kutu');
     const r = (a, b, cls) => { const d = el('div', 'r' + (cls ? ' ' + cls : '')); d.appendChild(el('span', null, a)); d.appendChild(el('span', 'v', b)); kutu.appendChild(d); };
     const iskYaz = toplam => {
-      const p = t.projeIsk || 0, h = t.havaleIsk || 0, i = iskonto(toplam, p, h);
-      r('Toplam', tlPdf(toplam));
-      if (p) r('Kurumsal proje iskontosu (' + oranYaz(p) + ')', '−' + tlPdf(toplam - i.proje));
-      if (p && h) r('Proje fiyatı', tlPdf(i.proje));
-      if (h) r('Havale ödeme iskontosu (' + oranYaz(h) + ')', '−' + tlPdf(i.proje - i.havale));
-      if (p || h) r(h ? 'Havale ile ödenecek tutar' : 'Proje fiyatı', tlPdf(i.havale), 'hav');
+      const p = t.projeIsk || 0, h = t.havaleIsk || 0;
+      fiyatSatirlari(toplam, p, h).forEach(([a, v, vurgu]) => r(a, tlPdf(v), vurgu && (p || h) ? 'hav' : null));
     };
     if (t.alternatif) grp.forEach(g => { kutu.appendChild(el('div', 'r alt-bas', g.grup || 'Diğer')); iskYaz(g.toplam); });
     else iskYaz(t.toplam);
@@ -898,7 +911,7 @@
 
     const not = el('div', 'pdf-not'); not.appendChild(el('h3', null, 'NOTLAR'));
     [KDV_NOTU,
-      t.havaleIsk > 0 ? 'Havale iskontolu fiyat, havale/EFT ile ödemede geçerlidir.' : 'Kredi kartına 3 taksit yapılabilir.',
+      t.havaleIsk > 0 ? 'Havale fiyatı, havale/EFT ile ödemede geçerlidir. Diğer fiyat kredi kartına 3 taksit yapılabilir.' : 'Kredi kartına 3 taksit yapılabilir.',
       t.odemeKosulu ? 'Ödeme: ' + t.odemeKosulu : '', t.not].filter(Boolean).forEach((m, i) => { if (i) not.appendChild(el('br')); not.appendChild(document.createTextNode(m)); });
     blokEkle(not);
 
@@ -972,6 +985,6 @@
 })();
 if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 </script>
-<script src="lib/surum.js?v=30"></script>
+<script src="lib/surum.js?v=31"></script>
 </body>
 </html>
