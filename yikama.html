@@ -59,6 +59,8 @@
   .rozet.d-hazir{background:var(--tamam-acik);color:var(--tamam)}
   .rozet.d-teslim{background:#eee;color:#555}
   .rozet.d-iptal{background:#eee;color:#777}
+  .rozet.cari-yeni{background:var(--mavi-acik);color:var(--mavi)}
+  .cari .cip{flex:1;text-align:center}
   .bos{background:var(--kart);border:1px dashed var(--cizgi);border-radius:16px;padding:26px 18px;text-align:center;color:var(--soluk)}
   .bos b{display:block;color:var(--yazi);font-size:17px;margin-bottom:4px}
 
@@ -244,7 +246,13 @@
     <div class="blok">
       <h3>Müşteri</h3>
       <div class="alan"><label class="bas" for="fMusteri">İsim soyisim</label><input type="text" id="fMusteri" autocapitalize="words" autocomplete="off"></div>
-      <div class="alan"><label class="bas" for="fTelefon">Telefon</label><input type="tel" id="fTelefon" inputmode="tel" autocomplete="off" placeholder="05xx xxx xx xx"></div>
+      <div class="alan"><label class="bas" for="fTelefon">Telefon <small>(mevcut caride isteğe bağlı)</small></label><input type="tel" id="fTelefon" inputmode="tel" autocomplete="off" placeholder="05xx xxx xx xx"></div>
+      <div class="alan"><span class="bas" id="cariBaslik">Cari</span>
+        <div class="cipler cari" id="cariCipler" role="group" aria-labelledby="cariBaslik">
+          <button type="button" class="cip" data-cari="Mevcut">Mevcut cari</button>
+          <button type="button" class="cip" data-cari="Yeni">Yeni cari</button>
+        </div>
+      </div>
       <div class="alan"><label class="bas" for="fAdres">Adres <small>(isteğe bağlı)</small></label><textarea id="fAdres" placeholder="Halı adresten alındıysa ya da adrese teslim edilecekse"></textarea></div>
       <div class="alan"><label class="bas" for="fSemt">Semt / ilçe <small>(isteğe bağlı)</small></label><input type="text" id="fSemt" autocapitalize="words" placeholder="Çayyolu, Ümitköy, Yaşamkent…"></div>
     </div>
@@ -436,6 +444,7 @@
     c.querySelector('.musteri').textContent = k.musteri;
     const r = c.querySelector('.rozet'); r.textContent = k.durum; r.className = 'rozet ' + durumSinif(k.durum);
     c.querySelector('.no').textContent = k.no;
+    if (k.cari === 'Yeni') { const y = document.createElement('span'); y.className = 'rozet cari-yeni'; y.textContent = 'Yeni cari'; c.querySelector('.ust-satir').insertBefore(y, c.querySelector('.no')); }
     const oz = c.querySelector('.ozet');
     oz.append(k.halilar.reduce((s, h) => s + (h.adet || 1), 0) + ' halı · ');
     const t = document.createElement('b'); t.textContent = tl(k.toplam); oz.appendChild(t);
@@ -466,7 +475,9 @@
   $('araTemizle').addEventListener('click', aramayiKapat);
 
   /* ---------- Form ---------- */
-  let halilar = [], haliSayac = 0, seciliDurum = 'Teslim alındı', seciliAlan = '';
+  let halilar = [], haliSayac = 0, seciliDurum = 'Teslim alındı', seciliAlan = '', seciliCari = '';
+  function cariCiz() { document.querySelectorAll('#cariCipler .cip').forEach(b => b.setAttribute('aria-pressed', b.dataset.cari === seciliCari ? 'true' : 'false')); }
+  document.querySelectorAll('#cariCipler .cip').forEach(b => b.addEventListener('click', () => { seciliCari = b.dataset.cari; cariCiz(); degisti(); }));
   const fotoBellek = {};                         // Drive kimliği → görüntü (yalnız bu oturumda)
 
   function bosHali() { return { anahtar: ++haliSayac, aciklama: '', en: '', boy: '', adet: '1', islemler: ['Yıkama'], fiyat: '', alis: [], donus: [] }; }
@@ -501,13 +512,14 @@
     $('fNot').value = v.not || '';
     seciliAlan = v.alan || durum.kim;
     seciliDurum = v.durum || 'Teslim alındı';
+    seciliCari = v.cari || '';
     halilar = (v.halilar && v.halilar.length ? v.halilar : [null]).map(h => h ? {
       anahtar: ++haliSayac, aciklama: h.aciklama || '', en: h.en || '', boy: h.boy || '', adet: String(h.adet || 1),
       islemler: (h.islemler || []).slice(), fiyat: h.fiyat ? String(h.fiyat).replace('.', ',') : '',
       alis: (h.alis || []).map(fotoNesne), donus: (h.donus || []).map(fotoNesne)
     } : bosHali());
     $('durumBlok').hidden = !k;
-    durumCiz(); alanCiz(); halilarCiz();
+    durumCiz(); alanCiz(); cariCiz(); halilarCiz();
     $('taslakBilgi').hidden = !taslak;
     const bg = $('baglantilar'); bg.textContent = '';
     if (k) {
@@ -741,7 +753,7 @@
     return {
       no: durum.duzenlenen ? durum.duzenlenen.no : '',
       tarih: $('fTarih').value, alan: seciliAlan || durum.kim,
-      musteri: $('fMusteri').value.trim(), telefon: $('fTelefon').value.trim(),
+      musteri: $('fMusteri').value.trim(), telefon: $('fTelefon').value.trim(), cari: seciliCari,
       adres: $('fAdres').value.trim(), semt: $('fSemt').value.trim(),
       durum: durum.duzenlenen ? seciliDurum : 'Teslim alındı',
       teslim: $('fTeslim').value, not: $('fNot').value.trim(), kim: durum.kim,
@@ -771,7 +783,8 @@
     const eksik = [];
     if (!v.tarih) eksik.push('teslim alma tarihi');
     if (!v.musteri) eksik.push('müşteri adı');
-    if (!v.telefon) eksik.push('telefon');
+    if (!v.telefon && v.cari !== 'Mevcut' && !(v.no && !v.cari)) eksik.push('telefon (mevcut caride gerekmez)');
+    if (!v.no && !v.cari) eksik.push('cari (mevcut / yeni)');
     if (eksik.length) { hataGoster('Eksik: ' + eksik.join(', ') + '.'); return; }
     for (let i = 0; i < halilar.length; i++) {
       const h = halilar[i], ad = (i + 1) + '. halı';
@@ -831,6 +844,6 @@
 <script>
   if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 </script>
-<script src="lib/surum.js?v=32"></script>
+<script src="lib/surum.js?v=33"></script>
 </body>
 </html>
