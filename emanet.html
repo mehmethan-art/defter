@@ -258,7 +258,7 @@
     <div class="blok">
       <h3>Müşteri</h3>
       <div class="alan"><label class="bas" for="fMusteri">İsim soyisim</label><input type="text" id="fMusteri" autocapitalize="words" autocomplete="off"></div>
-      <div class="alan"><label class="bas" for="fTelefon">Telefon</label><input type="tel" id="fTelefon" inputmode="tel" autocomplete="off" placeholder="05xx xxx xx xx"></div>
+      <div class="alan"><label class="bas" for="fTelefon">Telefon <small>(mevcut caride isteğe bağlı)</small></label><input type="tel" id="fTelefon" inputmode="tel" autocomplete="off" placeholder="05xx xxx xx xx"></div>
       <div class="alan"><span class="bas" id="cariBaslik">Cari</span>
         <div class="cipler cari" id="cariCipler" role="group" aria-labelledby="cariBaslik">
           <button type="button" class="cip" data-cari="Mevcut">Mevcut cari</button>
@@ -292,7 +292,7 @@
 
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
-<script src="lib/urun-bul.js?v=31"></script>
+<script src="lib/urun-bul.js?v=32"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -777,7 +777,7 @@
     const eksik = [];
     if (!v.tarih) eksik.push('veriliş tarihi');
     if (!v.musteri) eksik.push('müşteri adı');
-    if (!v.telefon) eksik.push('telefon');
+    if (!v.telefon && v.cari !== 'Mevcut' && !(v.no && !v.cari)) eksik.push('telefon (mevcut caride gerekmez)');
     if (!v.no && !v.cari) eksik.push('cari (mevcut / yeni)');
     if (!v.halilar.length) eksik.push('en az bir halı (etiket fotoğrafı ya da stok koduyla)');
     if (eksik.length) { hataGoster('Eksik: ' + eksik.join(', ') + '.'); return; }
@@ -818,6 +818,6 @@
 <script>
   if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 </script>
-<script src="lib/surum.js?v=31"></script>
+<script src="lib/surum.js?v=32"></script>
 </body>
 </html>

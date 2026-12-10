@@ -207,7 +207,7 @@
           <button type="button" class="cip" data-cari="Mevcut">Mevcut cari</button>
           <button type="button" class="cip" data-cari="Yeni">Yeni cari</button>
         </div></div>
-      <div class="alan"><label class="bas" for="fTelefon">Telefon</label><input type="tel" id="fTelefon" autocomplete="off" inputmode="tel"></div>
+      <div class="alan"><label class="bas" for="fTelefon">Telefon <small>(mevcut caride isteğe bağlı)</small></label><input type="tel" id="fTelefon" autocomplete="off" inputmode="tel"></div>
       <div class="alan"><label class="bas" for="fEposta">E-posta <small>(isteğe bağlı)</small></label><input type="text" inputmode="email" id="fEposta" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="bilgi eposta-ipucu" id="fEpostaIpucu" hidden></div></div>
       <div class="alan"><label class="bas" for="fMahalle">Mahalle</label><input type="text" id="fMahalle" autocomplete="off"></div>
       <div class="alan"><label class="bas" for="fCadde">Cadde, Sokak</label><input type="text" id="fCadde" autocomplete="off"></div>
@@ -271,7 +271,7 @@
 
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
-<script src="lib/urun-bul.js?v=31"></script>
+<script src="lib/urun-bul.js?v=32"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -902,7 +902,7 @@
     if (!v.tarih) eksik.push('tarih');
     if (!v.temsilci) eksik.push('temsilci');
     if (!v.musteri) eksik.push('isim soyisim');
-    if (!v.telefon) eksik.push('telefon');
+    if (!v.telefon && v.cari !== 'Mevcut' && !(v.no && !v.cari)) eksik.push('telefon (mevcut caride gerekmez)');
     if (!v.no && !v.cari) eksik.push('cari (mevcut / yeni)');
     if (!v.kalemler.length) eksik.push('en az bir ürün');
     if (v.faturaFarkli && !v.fUnvan) eksik.push('fatura ünvanı');
@@ -950,6 +950,6 @@
 })();
 if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 </script>
-<script src="lib/surum.js?v=31"></script>
+<script src="lib/surum.js?v=32"></script>
 </body>
 </html>
