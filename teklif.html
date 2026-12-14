@@ -246,7 +246,7 @@
         <div><label class="bas" for="fProje">Kurumsal proje iskontosu (%)</label><input type="text" id="fProje" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
         <div><label class="bas" for="fHavale">Havale ödeme iskontosu (%)</label><input type="text" id="fHavale" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
       </div>
-      <div class="bilgi" id="iskBilgi">Teklifte oranlar görünmez, yalnız iskontolu tutarlar yazılır; yalnız en son fiyat yuvarlanır (100 bine kadar binliğe, 500 bine kadar 5 binliğe, 1,5 milyona kadar 10 binliğe aşağı; 3 milyona kadar 30 binliğe, üstü 50 binliğe yukarı).</div>
+      <div class="bilgi" id="iskBilgi">Teklifte oranlar görünmez, yalnız iskontolu tutarlar yazılır ve yuvarlanır (kurumsal proje fiyatı 250 bine kadar binliğe aşağı, üstü diğerleriyle aynı; havale ve diğer fiyatlar: 100 bine kadar binliğe, 500 bine kadar 5 binliğe, 1,5 milyona kadar 10 binliğe aşağı; 3 milyona kadar 30 binliğe, üstü 50 binliğe yukarı).</div>
     </div>
 
     <div class="blok">
@@ -336,12 +336,19 @@
     if (x <= 3000000) return Math.ceil(x / 30000) * 30000;
     return Math.ceil(x / 50000) * 50000;
   }
+  /** Kurumsal proje (kredi kartına 3 taksit) fiyatının yuvarlaması (Mehmethan, 14.12.2026):
+      100.000'e kadar 1.000'e aşağı · 250.000'e kadar 1.000'e aşağı · 500.000'e kadar 5.000'e aşağı · üstü genel kural. */
+  function yuvarlaKurumsal(x) {
+    if (!(x > 0)) return 0;
+    if (x <= 250000) return Math.floor(x / 1000) * 1000;
+    return yuvarla(x);
+  }
   /** İskontolar sırayla: önce kurumsal proje, sonra havale (yuvarlanmamış proje fiyatı üzerinden).
-      Yalnız en son fiyat yuvarlanır (Mehmethan, 14.12.2026); aradaki tutar kuruşsuz, olduğu gibi yazılır. */
+      Kurumsal proje fiyatı kendi kuralıyla, havale fiyatı genel kuralla yuvarlanır. */
   function iskonto(toplam, proje, havale) {
     const ham = proje ? toplam * (1 - proje / 100) : toplam;
-    if (!havale) return { proje: proje ? yuvarla(ham) : toplam, havale: proje ? yuvarla(ham) : toplam };
-    return { proje: proje ? Math.round(ham) : toplam, havale: yuvarla(ham * (1 - havale / 100)) };
+    const p = proje ? yuvarlaKurumsal(ham) : toplam;
+    return { proje: p, havale: havale ? yuvarla(ham * (1 - havale / 100)) : p };
   }
   /** Müşteriye görünen satırlar: oran yok, yalnız tutarlar. [etiket, tutar, vurgu] */
   function fiyatSatirlari(toplam, p, h) {
@@ -847,9 +854,9 @@
     return new Promise((coz, red) => { const i = new Image(); i.onload = () => coz(i); i.onerror = () => red(new Error('Antetli kâğıt yüklenemedi')); i.src = src; });
   }
 
-  /** Müşteriye giden PDF'te Ventura kalemlerinin adı ve kodu hiç görünmez, cinsi yalnız "Halı" yazılır
+  /** Müşteriye giden PDF'te Ventura ve Zen kalemlerinin adı ve kodu hiç görünmez, cinsi yalnız "Halı" yazılır
       (Mehmethan, 14.12.2026). Kayıttaki ad ve stok kodu değişmez. */
-  const venturaMi = ad => /^\s*ventura\b/i.test(ad || '');
+  const venturaMi = ad => /^\s*(ventura|zen)\b/i.test(ad || '');
 
   /** Teklifi A4 sayfalarına dizer. Önce normal düzen denenir; birden çok sayfa çıkarsa sıkı düzen denenir,
       daha az sayfa veriyorsa o kullanılır. */
