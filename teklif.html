@@ -158,6 +158,16 @@
   .pdf-imza{display:flex;justify-content:space-between;margin-top:38px;font-size:11.5px;color:#555}
   .pdf-imza div{width:265px;border-top:.6px solid #bbb;padding-top:6px}
   .pdf-sayfano{position:absolute;right:68px;top:1040px;font-size:10px;color:#999}
+  /* Sıkı düzen: içerik bir sayfayı az farkla aşıyorsa boşluklar daralır, tek sayfaya sığar (14.12.2026) */
+  #pdfSahne.sik .pdf-ic h1{margin-bottom:10px}
+  #pdfSahne.sik .pdf-meta{margin-bottom:12px}
+  #pdfSahne.sik .pdf-ic td{padding-top:5px;padding-bottom:5px}
+  #pdfSahne.sik .pdf-ic tr.grup td{padding-top:4px;padding-bottom:4px}
+  #pdfSahne.sik .pdf-kutu{margin-top:12px;padding-top:6px;padding-bottom:6px}
+  #pdfSahne.sik .pdf-kutu .r{padding:4px 0}
+  #pdfSahne.sik .pdf-not{margin-top:14px}
+  #pdfSahne.sik .pdf-banka{margin-top:10px}
+  #pdfSahne.sik .pdf-imza{margin-top:20px}
 </style>
 </head>
 <body>
@@ -837,8 +847,22 @@
     return new Promise((coz, red) => { const i = new Image(); i.onload = () => coz(i); i.onerror = () => red(new Error('Antetli kâğıt yüklenemedi')); i.src = src; });
   }
 
-  /** Teklifi A4 sayfalarına dizer; sığmayan satırlar yeni (antetli) sayfaya geçer. */
+  /** Teklifi A4 sayfalarına dizer. Önce normal düzen denenir; birden çok sayfa çıkarsa sıkı düzen denenir,
+      daha az sayfa veriyorsa o kullanılır. */
   function sayfalariKur(t) {
+    const sahne = $('pdfSahne');
+    sahne.classList.remove('sik');
+    const normal = sayfalariDiz(t);
+    if (normal.length < 2) return normal;
+    sahne.classList.add('sik');
+    const sik = sayfalariDiz(t);
+    if (sik.length < normal.length) return sik;
+    sahne.classList.remove('sik');
+    return sayfalariDiz(t);
+  }
+
+  /** Teklifi A4 sayfalarına dizer; sığmayan satırlar yeni (antetli) sayfaya geçer. */
+  function sayfalariDiz(t) {
     const sahne = $('pdfSahne'); sahne.textContent = '';
     const SINIR = 1005;  // içerik alanının alt sınırı (px), alttaki adres bandının üstü
     let sayfa, ic, tablo, govde;
