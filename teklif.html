@@ -847,6 +847,10 @@
     return new Promise((coz, red) => { const i = new Image(); i.onload = () => coz(i); i.onerror = () => red(new Error('Antetli kâğıt yüklenemedi')); i.src = src; });
   }
 
+  /** Müşteriye giden PDF'te Ventura kalemlerinin adı ve kodu hiç görünmez, cinsi yalnız "Halı" yazılır
+      (Mehmethan, 14.12.2026). Kayıttaki ad ve stok kodu değişmez. */
+  const venturaMi = ad => /^\s*ventura\b/i.test(ad || '');
+
   /** Teklifi A4 sayfalarına dizer. Önce normal düzen denenir; birden çok sayfa çıkarsa sıkı düzen denenir,
       daha az sayfa veriyorsa o kullanılır. */
   function sayfalariKur(t) {
@@ -908,7 +912,8 @@
         sira++;
         const tr = el('tr');
         tr.appendChild(td(String(sira), 'no'));
-        const cins = td(k.cins, 'l'); if (k.stok) cins.appendChild(el('small', null, k.stok)); tr.appendChild(cins);
+        const gizli = venturaMi(k.cins);
+        const cins = td(gizli ? 'Halı' : k.cins, 'l'); if (k.stok && !gizli) cins.appendChild(el('small', null, k.stok)); tr.appendChild(cins);
         tr.appendChild(td(olcuYaz(k), 'n'));
         tr.appendChild(td(k.birim === 'm2' ? m2Yaz(m2(k)) : '', 'n'));
         tr.appendChild(td(k.birim === 'm2' ? tlPdf(k.fiyat) + '/m²' : tlPdf(k.fiyat), 'n'));
