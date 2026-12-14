@@ -236,7 +236,7 @@
         <div><label class="bas" for="fProje">Kurumsal proje iskontosu (%)</label><input type="text" id="fProje" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
         <div><label class="bas" for="fHavale">Havale ödeme iskontosu (%)</label><input type="text" id="fHavale" inputmode="decimal" class="sayi" placeholder="0" autocomplete="off"></div>
       </div>
-      <div class="bilgi" id="iskBilgi">Teklifte oranlar görünmez, yalnız iskontolu tutarlar yazılır ve yuvarlanır (100 bine kadar binliğe, 500 bine kadar 5 binliğe, 1,5 milyona kadar 10 binliğe aşağı; 3 milyona kadar 30 binliğe, üstü 50 binliğe yukarı).</div>
+      <div class="bilgi" id="iskBilgi">Teklifte oranlar görünmez, yalnız iskontolu tutarlar yazılır; yalnız en son fiyat yuvarlanır (100 bine kadar binliğe, 500 bine kadar 5 binliğe, 1,5 milyona kadar 10 binliğe aşağı; 3 milyona kadar 30 binliğe, üstü 50 binliğe yukarı).</div>
     </div>
 
     <div class="blok">
@@ -326,10 +326,12 @@
     if (x <= 3000000) return Math.ceil(x / 30000) * 30000;
     return Math.ceil(x / 50000) * 50000;
   }
-  /** İskontolar sırayla: önce kurumsal proje, sonra havale (yuvarlanmış proje fiyatı üzerinden); iskontolu tutarlar yuvarlanır. */
+  /** İskontolar sırayla: önce kurumsal proje, sonra havale (yuvarlanmamış proje fiyatı üzerinden).
+      Yalnız en son fiyat yuvarlanır (Mehmethan, 14.12.2026); aradaki tutar kuruşsuz, olduğu gibi yazılır. */
   function iskonto(toplam, proje, havale) {
-    const p = proje ? yuvarla(toplam * (1 - proje / 100)) : toplam;
-    return { proje: p, havale: havale ? yuvarla(p * (1 - havale / 100)) : p };
+    const ham = proje ? toplam * (1 - proje / 100) : toplam;
+    if (!havale) return { proje: proje ? yuvarla(ham) : toplam, havale: proje ? yuvarla(ham) : toplam };
+    return { proje: proje ? Math.round(ham) : toplam, havale: yuvarla(ham * (1 - havale / 100)) };
   }
   /** Müşteriye görünen satırlar: oran yok, yalnız tutarlar. [etiket, tutar, vurgu] */
   function fiyatSatirlari(toplam, p, h) {
