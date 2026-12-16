@@ -144,14 +144,14 @@
   .pdf-ic{position:absolute;left:76px;right:76px;top:168px}
   .pdf-sayfa.devam .pdf-ic{top:156px}
   .pdf-bas{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding-bottom:18px;border-bottom:.6px solid #cdbfb6;margin-bottom:6px}
-  .pdf-bas .etk{font-size:8.5px;font-weight:600;letter-spacing:.22em;color:#981c21;margin-bottom:8px}
-  .pdf-bas .ad{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;font-size:27px;line-height:1.1;color:#2b2622}
-  .pdf-bas .ad span{color:#8c8178;font-size:19px;margin-right:6px}
+  .pdf-bas .etk{font-size:8.5px;font-weight:600;letter-spacing:.22em;color:#981c21;margin-bottom:6px}
+  .pdf-bas .ad{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;font-size:17px;line-height:1.2;color:#2b2622}
+  .pdf-bas .ad span{color:#8c8178;margin-right:5px}
   .pdf-meta{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:3px;font-size:10px;text-align:right}
   .pdf-meta .k{color:#8c8178;letter-spacing:.04em}
   .pdf-meta .d{color:#2b2622;font-weight:500}
   .pdf-ic table{width:100%;border-collapse:collapse}
-  .pdf-ic th{color:#8c8178;font-weight:500;font-size:8px;letter-spacing:.14em;text-transform:uppercase;padding:12px 6px 7px;text-align:right;white-space:nowrap;border-bottom:.6px solid #cdbfb6}
+  .pdf-ic th{color:#8c8178;font-weight:500;font-size:8px;letter-spacing:.14em;padding:12px 6px 7px;text-align:right;white-space:nowrap;border-bottom:.6px solid #cdbfb6}
   .pdf-ic th.l,.pdf-ic td.l{text-align:left}
   .pdf-ic th:first-child,.pdf-ic td:first-child{padding-left:0}
   .pdf-ic th:last-child,.pdf-ic td:last-child{padding-right:0}
@@ -161,7 +161,7 @@
   .pdf-ic td.no{width:18px;white-space:nowrap;color:#a69c93;font-size:9.5px;text-align:left}
   .pdf-ic td.n{white-space:nowrap}
   .pdf-ic td.t{font-weight:500}
-  .pdf-ic tr.grup td{border-bottom:none;color:#981c21;font-weight:600;text-align:left;font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;padding:16px 0 1px}
+  .pdf-ic tr.grup td{border-bottom:none;color:#981c21;font-weight:600;text-align:left;font-size:8.5px;letter-spacing:.16em;padding:16px 0 1px}
   .pdf-ic tr.aratop td{color:#5e554e;font-size:10px;border-bottom:.6px solid #cdbfb6;padding-top:7px;padding-bottom:7px}
   .pdf-ic tr.aratop td.l{font-weight:400;font-style:normal}
   .pdf-kutu{margin-top:20px;margin-left:auto;width:330px}
@@ -169,7 +169,7 @@
   .pdf-kutu .r .v{color:#2b2622;font-weight:500;white-space:nowrap}
   .pdf-kutu .r.son{margin-top:6px;padding-top:11px;border-top:.6px solid #cdbfb6;color:#2b2622;font-size:11.5px}
   .pdf-kutu .r.son .v{font-size:17px;font-weight:600;color:#981c21;line-height:1}
-  .pdf-kutu .r.alt-bas{font-size:8.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#981c21;padding-bottom:1px}
+  .pdf-kutu .r.alt-bas{font-size:8.5px;font-weight:600;letter-spacing:.16em;color:#981c21;padding-bottom:1px}
   .pdf-kutu .r.alt-bas~.r.alt-bas{margin-top:14px}
   .pdf-alt{display:flex;gap:36px;margin-top:34px;font-size:9.5px;line-height:1.65;color:#5e554e}
   .pdf-alt h3{font-size:8px;font-weight:600;letter-spacing:.18em;color:#8c8178;margin:0 0 6px}
@@ -906,7 +906,7 @@
     const tabloAc = () => {
       tablo = el('table');
       const th = el('thead'), tr = el('tr');
-      [['', 'l'], ['Cinsi', 'l'], ['Ölçü', ''], alanVar ? ['Alan', ''] : null, ['Birim fiyat', ''], ['Adet', ''], ['Tutar', '']].filter(Boolean).forEach(([a, c]) => tr.appendChild(el('th', c || null, a)));
+      [['', 'l'], ['Cinsi', 'l'], ['Ölçü', ''], alanVar ? ['Alan', ''] : null, ['Birim fiyat', ''], ['Adet', ''], ['Tutar', '']].filter(Boolean).forEach(([a, c]) => tr.appendChild(el('th', c || null, buyuk(a))));
       th.appendChild(tr); tablo.appendChild(th); govde = el('tbody'); tablo.appendChild(govde); ic.appendChild(tablo);
     };
     const satirEkle = tr => {
@@ -924,6 +924,7 @@
       if (tasti()) { ic.removeChild(b); yeniSayfa(true); ic.appendChild(b); }
     };
     const td = (m, c) => el('td', c || null, m);
+    const buyuk = m => String(m).toLocaleUpperCase('tr-TR');   // CSS büyük harfi Türkçe i'yi bozar
 
     yeniSayfa(false);
     const bas = el('div', 'pdf-bas');
@@ -940,7 +941,7 @@
     const isimli = grp.some(g => g.grup);
     let sira = 0;
     grp.forEach(g => {
-      if (isimli) { const tr = el('tr', 'grup'); const c = td(g.grup || 'Diğer'); c.colSpan = SUTUN; tr.appendChild(c); satirEkle(tr); }
+      if (isimli) { const tr = el('tr', 'grup'); const c = td(buyuk(g.grup || 'Diğer')); c.colSpan = SUTUN; tr.appendChild(c); satirEkle(tr); }
       t.kalemler.filter(k => k.grup === g.grup).forEach(k => {
         sira++;
         const tr = el('tr');
@@ -968,7 +969,7 @@
       const sat = fiyatSatirlari(toplam, p, h);
       sat.forEach(([a, v], i) => r(sat.length === 1 ? 'Toplam (KDV dahil)' : a, tlPdf(v), i === sat.length - 1 ? 'son' : null));
     };
-    if (t.alternatif) grp.forEach(g => { kutu.appendChild(el('div', 'r alt-bas', g.grup || 'Diğer')); iskYaz(g.toplam); });
+    if (t.alternatif) grp.forEach(g => { kutu.appendChild(el('div', 'r alt-bas', buyuk(g.grup || 'Diğer'))); iskYaz(g.toplam); });
     else iskYaz(t.toplam);
     blokEkle(kutu);
 
