@@ -53,6 +53,9 @@
   .etk.Kesildi{color:var(--kesildi);background:var(--kesildi-acik)}
   .etk.İptal{color:var(--iptal);background:var(--iptal-acik)}
   .kalan{display:block;font-size:12px;color:var(--hata);margin-top:2px}
+  .fs-rozet{color:#8a5a00;font-weight:600}
+  .fatura-sonrasi{background:#fff8ec;border:1px solid #ecd3a4;border-radius:12px;padding:10px 12px}
+  .fatura-sonrasi div{font-size:14px;margin:2px 0}
   .bos{padding:14px;color:var(--soluk);font-size:15px}
   .alt{padding:22px 0 calc(40px + env(safe-area-inset-bottom,0px));text-align:center}
   .baglanti{border:0;background:none;color:var(--soluk);text-decoration:underline;font-size:14px;cursor:pointer;padding:10px}
@@ -148,6 +151,7 @@
     <div class="filtre" role="group" aria-label="Liste">
       <button class="cip" type="button" data-filtre="Bekliyor" id="fBekleyen">Fatura bekleyen</button>
       <button class="cip" type="button" data-filtre="Acik" id="fAcik" hidden>Açık hesap</button>
+      <button class="cip" type="button" data-filtre="Degisen" id="fDegisen" hidden>Faturadan sonra değişen</button>
       <button class="cip" type="button" data-filtre="Tümü" id="fTumu">Tümü</button>
     </div>
     <div class="muh-ozet" id="muhOzet" hidden><span>Fatura bekleyen toplam</span><b id="muhOzetTutar"></b><small id="muhOzetAdet"></small></div>
@@ -410,7 +414,11 @@
     $('fAcik').hidden = !durum.mkod;
     $('fAcik').textContent = 'Açık hesap' + (acik.length ? ' (' + acik.length + ')' : '');
     $('fAcik').setAttribute('aria-pressed', durum.filtre === 'Acik' ? 'true' : 'false');
-    if (!durum.mkod && durum.filtre === 'Acik') durum.filtre = 'Bekliyor';
+    const degisen = durum.satislar.filter(s => s.faturaSonrasi && s.durum === 'Kesildi');
+    $('fDegisen').hidden = !durum.mkod || !degisen.length;
+    $('fDegisen').textContent = 'Faturadan sonra değişen (' + degisen.length + ')';
+    $('fDegisen').setAttribute('aria-pressed', durum.filtre === 'Degisen' ? 'true' : 'false');
+    if (!durum.mkod && (durum.filtre === 'Acik' || durum.filtre === 'Degisen')) durum.filtre = 'Bekliyor';
     // Yalnız muhasebe girişinde: faturası bekleyen satışların KDV dahil toplamı
     const bek = durum.satislar.filter(s => s.durum === 'Bekliyor');
     $('muhOzet').hidden = !durum.mkod;
@@ -427,6 +435,7 @@
     filtreCiz();
     let liste, baslik, bos;
     if (durum.aramaSonuc) { liste = durum.aramaSonuc; baslik = 'Arama sonucu'; bos = 'Bulunamadı.'; }
+    else if (durum.filtre === 'Degisen') { liste = durum.satislar.filter(s => s.faturaSonrasi && s.durum === 'Kesildi'); baslik = 'Faturadan sonra değişen'; bos = 'Faturadan sonra değişen satış yok.'; }
     else if (durum.filtre === 'Acik') { liste = acikHesaplar(); baslik = 'Açık hesap · ' + tl(liste.reduce((t, s) => t + s.kalan, 0)) + ' · en eskisi üstte'; bos = 'Tahsilatı eksik satış yok.'; }
     else if (durum.filtre === 'Bekliyor') { liste = durum.satislar.filter(s => s.durum === 'Bekliyor'); baslik = 'Fatura bekleyen'; bos = 'Faturası bekleyen satış yok.'; }
     else { liste = durum.satislar; baslik = 'Son 4 ay'; bos = 'Henüz satış yok.'; }
@@ -441,6 +450,7 @@
       if (s.cari === 'Yeni') b.querySelector('.alt-yazi').appendChild(el('span', 'yeni-cari', ' · Yeni cari'));
       b.querySelector('.tutar').textContent = tl(s.toplam);
       const e = b.querySelector('.etk'); e.textContent = s.durum === 'Bekliyor' ? 'Fatura bekliyor' : s.durum === 'Kesildi' ? 'Fatura kesildi' : 'İptal'; e.classList.add(s.durum);
+      if (s.faturaSonrasi && s.durum === 'Kesildi') b.querySelector('.alt-yazi').appendChild(el('span', 'fs-rozet', ' · ⚠ faturadan sonra değişti'));
       if (s.kalan > 0.004 && s.durum !== 'İptal') { const x = b.querySelector('.kalan'); x.hidden = false; x.textContent = 'Kalan ' + tl(s.kalan) + (durum.filtre === 'Acik' ? ' · ' + gunOnce(s.tarih) : ''); }
       b.addEventListener('click', () => detayAc(s));
       k.appendChild(b);
@@ -611,12 +621,29 @@
     d4.appendChild(oz);
     g.appendChild(d4);
 
+    if (s.faturaSonrasi) {
+      const d6 = el('div', 'blok fatura-sonrasi'); d6.appendChild(el('h3', null, '⚠ Faturadan sonra değişti'));
+      s.faturaSonrasi.split('\n').forEach(x => d6.appendChild(el('div', null, x)));
+      if (durum.mkod) {
+        const b = el('button', 'ikinci', 'Gördüm, fatura düzeltildi'); b.type = 'button';
+        b.addEventListener('click', () => {
+          b.disabled = true;
+          sor({ islem: 'satisDegisiklikGoruldu', mkod: durum.mkod, no: s.no })
+            .then(r => { satisGuncelle(r.satis); durum.acik = r.satis; detayCiz(r.satis); tost(s.no + ': not kaldırıldı'); })
+            .catch(e => { b.disabled = false; tost(e.message, true); });
+        });
+        d6.appendChild(b);
+      }
+      g.appendChild(d6);
+    }
     if (s.not) { const d5 = el('div', 'blok'); d5.appendChild(el('h3', null, 'Not')); d5.appendChild(el('div', null, s.not)); g.appendChild(d5); }
 
     const islem = el('div', 'muh-islem');
-    const duzenlenebilir = s.durum === 'Bekliyor' || !!durum.mkod;
+    // Faturası kesilmiş satışı personel de değiştirebilir (ürün değişimi vb.); değişiklik muhasebeye not düşer. İptal edileni yalnız muhasebe.
+    const duzenlenebilir = s.durum !== 'İptal' || !!durum.mkod;
     if (duzenlenebilir) { const b = el('button', 'ikinci', 'Düzenle'); b.type = 'button'; b.addEventListener('click', () => formAc(s)); islem.appendChild(b); }
-    else islem.appendChild(el('div', 'ipucu', 'Faturası kesilen satışı yalnız muhasebe değiştirebilir.'));
+    else islem.appendChild(el('div', 'ipucu', 'İptal edilen satışı yalnız muhasebe değiştirebilir.'));
+    if (s.durum === 'Kesildi' && !durum.mkod) islem.appendChild(el('div', 'ipucu', 'Faturası kesildi: ürün ya da tutar değişirse muhasebe bilgilendirilir.'));
 
     if (durum.mkod && s.durum !== 'İptal' && s.kalan > 0.004 && s.kalan < 500) {
       const h = kapatmaHedefi(s);
@@ -953,6 +980,7 @@
     $('formHata').hidden = true;
     if (durum.duzenlenen) {
       $('formBaslik').textContent = s.no + ' düzenleniyor'; $('taslakSil').hidden = true;
+      if (s.durum === 'Kesildi' && !durum.mkod) tost('Faturası kesilmiş satış: ürün ya da tutar değişirse muhasebe bilgilendirilir.');
       formDoldur(s);
     } else {
       $('formBaslik').textContent = 'Yeni satış';
