@@ -147,6 +147,7 @@
 
     <div class="filtre" role="group" aria-label="Liste">
       <button class="cip" type="button" data-filtre="Bekliyor" id="fBekleyen">Fatura bekleyen</button>
+      <button class="cip" type="button" data-filtre="Acik" id="fAcik" hidden>Açık hesap</button>
       <button class="cip" type="button" data-filtre="Tümü" id="fTumu">Tümü</button>
     </div>
     <div class="muh-ozet" id="muhOzet" hidden><span>Fatura bekleyen toplam</span><b id="muhOzetTutar"></b><small id="muhOzetAdet"></small></div>
@@ -404,6 +405,12 @@
     $('fBekleyen').textContent = 'Fatura bekleyen' + (bekleyen ? ' (' + bekleyen + ')' : '');
     $('fBekleyen').setAttribute('aria-pressed', durum.filtre === 'Bekliyor' ? 'true' : 'false');
     $('fTumu').setAttribute('aria-pressed', durum.filtre === 'Tümü' ? 'true' : 'false');
+    // Açık hesap: yalnız muhasebe görür
+    const acik = acikHesaplar();
+    $('fAcik').hidden = !durum.mkod;
+    $('fAcik').textContent = 'Açık hesap' + (acik.length ? ' (' + acik.length + ')' : '');
+    $('fAcik').setAttribute('aria-pressed', durum.filtre === 'Acik' ? 'true' : 'false');
+    if (!durum.mkod && durum.filtre === 'Acik') durum.filtre = 'Bekliyor';
     // Yalnız muhasebe girişinde: faturası bekleyen satışların KDV dahil toplamı
     const bek = durum.satislar.filter(s => s.durum === 'Bekliyor');
     $('muhOzet').hidden = !durum.mkod;
@@ -412,12 +419,15 @@
       $('muhOzetAdet').textContent = bek.length ? bek.length + ' satış · KDV dahil' : 'Faturası bekleyen satış yok';
     }
   }
+  function acikHesaplar() { return durum.satislar.filter(s => s.durum !== 'İptal' && s.kalan > 0.004).slice().sort((a, b) => a.tarih.localeCompare(b.tarih)); }
+  function gunOnce(t) { const g = Math.max(0, Math.round((new Date(ymd(new Date()) + 'T00:00:00') - new Date(t + 'T00:00:00')) / 86400000)); return g ? g + ' gündür açık' : 'bugün'; }
   document.querySelectorAll('[data-filtre]').forEach(b => b.addEventListener('click', () => { durum.filtre = b.dataset.filtre; ciz(); }));
 
   function ciz() {
     filtreCiz();
     let liste, baslik, bos;
     if (durum.aramaSonuc) { liste = durum.aramaSonuc; baslik = 'Arama sonucu'; bos = 'Bulunamadı.'; }
+    else if (durum.filtre === 'Acik') { liste = acikHesaplar(); baslik = 'Açık hesap · ' + tl(liste.reduce((t, s) => t + s.kalan, 0)) + ' · en eskisi üstte'; bos = 'Tahsilatı eksik satış yok.'; }
     else if (durum.filtre === 'Bekliyor') { liste = durum.satislar.filter(s => s.durum === 'Bekliyor'); baslik = 'Fatura bekleyen'; bos = 'Faturası bekleyen satış yok.'; }
     else { liste = durum.satislar; baslik = 'Son 4 ay'; bos = 'Henüz satış yok.'; }
     $('listeBaslik').textContent = baslik;
@@ -431,7 +441,7 @@
       if (s.cari === 'Yeni') b.querySelector('.alt-yazi').appendChild(el('span', 'yeni-cari', ' · Yeni cari'));
       b.querySelector('.tutar').textContent = tl(s.toplam);
       const e = b.querySelector('.etk'); e.textContent = s.durum === 'Bekliyor' ? 'Fatura bekliyor' : s.durum === 'Kesildi' ? 'Fatura kesildi' : 'İptal'; e.classList.add(s.durum);
-      if (s.kalan > 0.004 && s.durum !== 'İptal') { const x = b.querySelector('.kalan'); x.hidden = false; x.textContent = 'Kalan ' + tl(s.kalan); }
+      if (s.kalan > 0.004 && s.durum !== 'İptal') { const x = b.querySelector('.kalan'); x.hidden = false; x.textContent = 'Kalan ' + tl(s.kalan) + (durum.filtre === 'Acik' ? ' · ' + gunOnce(s.tarih) : ''); }
       b.addEventListener('click', () => detayAc(s));
       k.appendChild(b);
     });
@@ -451,6 +461,25 @@
   });
 
   /* ---- Detay ---- */
+  /* Küçük kalan (500 ₺ altı) indirim sayılır: tek adetli en pahalı ürünün fiyatından düşülür, satış ödenen tutara eşitlenir */
+  function kapatmaHedefi(s) {
+    let en = -1;
+    s.kalemler.forEach((k, i) => { if (k.adet === 1 && k.fiyat > s.kalan && (en < 0 || k.fiyat > s.kalemler[en].fiyat)) en = i; });
+    if (en < 0) s.kalemler.forEach((k, i) => { const d = s.kalan / k.adet; if (Math.abs(d * 100 - Math.round(d * 100)) < 1e-6 && k.fiyat > d && (en < 0 || k.fiyat > s.kalemler[en].fiyat)) en = i; });
+    if (en < 0) return null;
+    const k = s.kalemler[en];
+    return { i: en, eski: k.fiyat, yeni: Math.round((k.fiyat - s.kalan / k.adet) * 100) / 100 };
+  }
+  function kalaniKapat(s, h, btn) {
+    const v = { no: s.no, tarih: s.tarih, temsilci: s.temsilci, faturaFarkli: s.faturaFarkli, kim: durum.kim || 'Muhasebe', kimlikNo: s.kimlikNo, cari: s.cari || '',
+      kalemler: s.kalemler.map((k, i) => Object.assign({}, k, i === h.i ? { fiyat: h.yeni } : {})), odemeler: s.odemeler };
+    Object.keys(ALANLAR).forEach(a => { v[a] = s[a] || ''; });
+    v.not = (s.not ? s.not + '\n' : '') + tl(s.kalan) + ' fark indirim olarak kapatıldı (' + new Date().toLocaleDateString('tr-TR') + ').';
+    btn.disabled = true; btn.textContent = 'Kaydediliyor…';
+    sor({ islem: 'satisKaydet', veri: v, mkod: durum.mkod, istekId: 'kapat-' + s.no + '-' + Date.now().toString(36) })
+      .then(r => { satisGuncelle(r.satis); durum.acik = r.satis; detayCiz(r.satis); tost(s.no + ': kalan kapatıldı'); })
+      .catch(e => { btn.disabled = false; btn.textContent = 'Tekrar dene'; tost(e.message, true); });
+  }
   function detayAc(s) { durum.acik = s; detayCiz(s); $('detayKatman').hidden = false; $('detayKatman').scrollTop = 0; }
   $('detayKapat').addEventListener('click', () => { $('detayKatman').hidden = true; durum.acik = null; });
 
@@ -589,6 +618,18 @@
     if (duzenlenebilir) { const b = el('button', 'ikinci', 'Düzenle'); b.type = 'button'; b.addEventListener('click', () => formAc(s)); islem.appendChild(b); }
     else islem.appendChild(el('div', 'ipucu', 'Faturası kesilen satışı yalnız muhasebe değiştirebilir.'));
 
+    if (durum.mkod && s.durum !== 'İptal' && s.kalan > 0.004 && s.kalan < 500) {
+      const h = kapatmaHedefi(s);
+      if (h) {
+        const b = el('button', 'ikinci', 'Kalan ' + tl(s.kalan) + "'yi indirim olarak kapat"); b.type = 'button';
+        const ip = el('div', 'ipucu', (h.i + 1) + '. ürünün adet fiyatı ' + tl(h.eski) + ' → ' + tl(h.yeni) + ' olur; toplam ödenen tutara eşitlenir.');
+        b.addEventListener('click', () => {
+          if (b.dataset.onay !== '1') { b.dataset.onay = '1'; b.textContent = 'Emin misiniz? Onay için tekrar dokunun'; setTimeout(() => { b.dataset.onay = ''; b.textContent = 'Kalan ' + tl(s.kalan) + "'yi indirim olarak kapat"; }, 4000); return; }
+          kalaniKapat(s, h, b);
+        });
+        islem.appendChild(b); islem.appendChild(ip);
+      }
+    }
     if (durum.mkod) {
       if (s.durum === 'Bekliyor') {
         const fn = el('input'); fn.type = 'text'; fn.placeholder = 'Fatura no (isteğe bağlı)'; fn.setAttribute('aria-label', 'Fatura no'); fn.autocomplete = 'off';

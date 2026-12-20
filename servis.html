@@ -97,6 +97,20 @@
   .yakin-satir.bugun-satir .zaman b{color:var(--vurgu)}
   .yakin-bos{padding:14px;color:var(--soluk);font-size:15px}
   .yakin-satir .durum-yazi{font-size:13px;color:var(--soluk)}
+  /* Dönüşü girilmemiş servisler ve müşterideki halılar */
+  details.acil{margin:14px 0 4px;background:#fff8ec;border:1px solid #ecd3a4;border-radius:16px;overflow:hidden}
+  details.acil.mus{background:var(--kart);border-color:var(--cizgi)}
+  details.acil summary{list-style:none;cursor:pointer;padding:13px 14px;font-weight:600;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+  details.acil summary::-webkit-details-marker{display:none}
+  details.acil summary::after{content:"▾";color:var(--soluk)}
+  details.acil[open] summary::after{content:"▴"}
+  details.acil .ipucu2{padding:0 14px 10px;font-size:13px;color:var(--soluk);margin-top:-4px}
+  details.acil .yakin-satir{background:#fff}
+  .yakin-satir .gun-say{font-size:13px;font-weight:600;color:#8a5a00}
+  .yakin-satir .gun-say.eski{color:var(--hata)}
+  .tum-goster{width:100%;border:0;border-top:1px solid var(--cizgi);background:#fff;padding:11px;font-weight:600;color:var(--vurgu);cursor:pointer}
+  .donus-uyari{background:#fff8ec;border:1px solid #ecd3a4;border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+  .rozet.donus{background:#fff1d6;color:#8a5a00}
   .arama{position:relative;margin:14px 0 0}
   .arama input{padding-right:44px}
   .arama .temizle{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:22px;line-height:1;
@@ -241,6 +255,13 @@
       <button type="button" class="temizle" id="araTemizle" aria-label="Aramayı temizle" hidden>×</button>
     </div>
 
+    <details class="acil" id="kapanmamisKutu" hidden><summary><span id="kapanmamisBaslik"></span></summary>
+      <div class="ipucu2">Halıların dönüş durumunu seçip kaydedin; servis tamamlanır.</div>
+      <div class="yakin-liste" id="kapanmamisListe" style="border:0;border-radius:0"></div></details>
+    <details class="acil mus" id="musteridekiKutu" hidden><summary><span id="musteridekiBaslik"></span></summary>
+      <div class="ipucu2">Servisten "Müşteride (rezerve)" kalanlar ve açık emanetler. En eskiler üstte.</div>
+      <div class="yakin-liste" id="musteridekiListe" style="border:0;border-radius:0"></div></details>
+
     <section class="yakin" aria-labelledby="yakinBaslik">
       <h2 id="yakinBaslik">Önümüzdeki servisler</h2>
       <div class="yakin-liste" id="yakinListe"><div class="yakin-bos">Yükleniyor…</div></div>
@@ -294,6 +315,7 @@
   <div class="kap form-govde">
     <div id="formHata" class="hata-kutu" hidden></div>
     <div id="formUyari" class="uyari-kutu" hidden></div>
+    <div id="donusUyari" class="donus-uyari" hidden></div>
 
     <div class="blok" id="durumBlok" hidden>
       <label class="bas">Durum</label>
@@ -410,7 +432,7 @@
   };
   try {
     const o = JSON.parse(oku('hz_servis_onbellek') || 'null');
-    if (o && o.hafta === ymd(durum.haftaBas) && Array.isArray(o.kayitlar)) { durum.kayitlar[o.hafta] = o.kayitlar; durum.yaklasan = o.yaklasan || []; }
+    if (o && o.hafta === ymd(durum.haftaBas) && Array.isArray(o.kayitlar)) { durum.kayitlar[o.hafta] = o.kayitlar; durum.yaklasan = o.yaklasan || []; durum.kapanmamis = o.kapanmamis || []; durum.musteride = o.musteride || []; }
   } catch (e) {}
 
   const ONBELLEK = 'hz_servis_onbellek';
@@ -507,7 +529,7 @@
   function tazeleGoster(n) { bekleyen = Math.max(0, bekleyen + n); $('tazele').hidden = bekleyen === 0; }
   function onbellekYaz(anahtar) {
     if (anahtar !== ymd(pazartesi(new Date()))) return;
-    try { localStorage.setItem(ONBELLEK, JSON.stringify({ hafta: anahtar, kayitlar: durum.kayitlar[anahtar], yaklasan: durum.yaklasan })); } catch (e) {}
+    try { localStorage.setItem(ONBELLEK, JSON.stringify({ hafta: anahtar, kayitlar: durum.kayitlar[anahtar], yaklasan: durum.yaklasan, kapanmamis: durum.kapanmamis, musteride: durum.musteride })); } catch (e) {}
   }
   function haftaYukle(sessiz) {
     const anahtar = haftaAnahtari();
@@ -518,6 +540,8 @@
       .then(r => {
         durum.kayitlar[anahtar] = r.kayitlar;
         durum.yaklasan = r.yaklasan || [];
+        if (Array.isArray(r.kapanmamis)) durum.kapanmamis = r.kapanmamis;
+        if (Array.isArray(r.musteride)) durum.musteride = r.musteride;
         if (Array.isArray(r.izinler)) durum.izinler = r.izinler;
         personelGuncelle(r.personel);
         onbellekYaz(anahtar);
@@ -553,12 +577,71 @@
       kutu.appendChild(b);
     });
   }
+  /* Günü geçtiği hâlde kapatılmamış servisler */
+  let kapanmamisTum = false;
+  function gecmisMi(k) {
+    const bugun = ymd(new Date()), saat = ('0' + new Date().getHours()).slice(-2) + ':' + ('0' + new Date().getMinutes()).slice(-2);
+    return k.durum === 'Planlandı' && (k.tarih < bugun || (k.tarih === bugun && k.bit <= saat));
+  }
+  function gunFarki(t) { return Math.max(0, Math.round((tarih(ymd(new Date())) - tarih(t)) / 86400000)); }
+  function kisaTarih(t) { const d = tarih(t); return GUN_KISA2[d.getDay()] + ' ' + d.getDate() + ' ' + AYLAR[d.getMonth()].slice(0, 3); }
+  function kapanmamisCiz() {
+    const kutu = $('kapanmamisKutu'), liste = (durum.kapanmamis || []).filter(gorunur);
+    kutu.hidden = !liste.length || $('ara').value.trim().length >= 2;
+    if (kutu.hidden) return;
+    $('kapanmamisBaslik').textContent = '↩ Dönüşü girilmemiş servisler (' + liste.length + ')';
+    const l = $('kapanmamisListe'); l.textContent = '';
+    (kapanmamisTum ? liste : liste.slice(0, 8)).forEach(k => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'yakin-satir';
+      b.innerHTML = '<div class="zaman"><b></b><span class="gun-say"></span></div><div class="bilgi2"><b></b><span></span></div>';
+      b.querySelector('.zaman b').textContent = kisaTarih(k.tarih);
+      const g = gunFarki(k.tarih), gs = b.querySelector('.gun-say');
+      gs.textContent = g ? g + ' gün önce' : 'bugün'; if (g > 7) gs.classList.add('eski');
+      b.querySelector('.bilgi2 b').textContent = k.musteri;
+      const n = (k.etiketler || []).reduce((t, e) => t + (Number(e.a) || 0), 0);
+      b.querySelector('.bilgi2 span').textContent = k.personel.join(', ') + (n ? ' · ' + n + ' halı' : '');
+      b.addEventListener('click', () => formAc(k));
+      l.appendChild(b);
+    });
+    if (!kapanmamisTum && liste.length > 8) {
+      const t = document.createElement('button'); t.type = 'button'; t.className = 'tum-goster'; t.textContent = 'Tümünü göster (' + liste.length + ')';
+      t.addEventListener('click', () => { kapanmamisTum = true; kapanmamisCiz(); }); l.appendChild(t);
+    }
+  }
+  /* Şu an müşteride duran halılar (servis rezerve + açık emanet) */
+  let musterideTum = false;
+  function musterideCiz() {
+    const kutu = $('musteridekiKutu'), liste = durum.musteride || [];
+    kutu.hidden = !liste.length || $('ara').value.trim().length >= 2;
+    if (kutu.hidden) return;
+    const adet = liste.reduce((t, x) => t + (Number(x.a) || 1), 0);
+    $('musteridekiBaslik').textContent = '🏠 Müşteride duran halılar (' + adet + ')';
+    const l = $('musteridekiListe'); l.textContent = '';
+    (musterideTum ? liste : liste.slice(0, 8)).forEach(x => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'yakin-satir';
+      b.innerHTML = '<div class="zaman"><b></b><span class="gun-say"></span></div><div class="bilgi2"><b></b><span></span></div>';
+      b.querySelector('.zaman b').textContent = (x.tur === 'emanet' ? 'Emanet · ' : 'Servis · ') + kisaTarih(x.tarih);
+      const gs = b.querySelector('.gun-say'); gs.textContent = x.gun + ' gündür'; if (x.gun > 14) gs.classList.add('eski');
+      b.querySelector('.bilgi2 b').textContent = x.musteri;
+      b.querySelector('.bilgi2 span').textContent = [x.k, x.o ? x.o.replace('x', '×') : '', x.a > 1 ? x.a + ' adet' : ''].filter(Boolean).join(' · ') || 'kodsuz halı';
+      b.addEventListener('click', () => {
+        if (x.tur === 'emanet') { location.href = 'emanet.html'; return; }
+        const k = [].concat.apply([], Object.keys(durum.kayitlar).map(h => durum.kayitlar[h])).concat(durum.kapanmamis || []).find(z => z.no === x.no);
+        if (k) formAc(k); else { $('ara').value = x.musteri; $('ara').dispatchEvent(new Event('input')); }
+      });
+      l.appendChild(b);
+    });
+    if (!musterideTum && liste.length > 8) {
+      const t = document.createElement('button'); t.type = 'button'; t.className = 'tum-goster'; t.textContent = 'Tümünü göster (' + liste.length + ')';
+      t.addEventListener('click', () => { musterideTum = true; musterideCiz(); }); l.appendChild(t);
+    }
+  }
   function haftaKayitlari() { return durum.kayitlar[haftaAnahtari()] || []; }
   function gorunur(k) { return !durum.filtre || k.personel.indexOf(durum.filtre) >= 0; }
 
   /* ---------- Çizim ---------- */
   function ciz() {
-    yakinCiz();
+    yakinCiz(); kapanmamisCiz(); musterideCiz();
     $('kimDugme').innerHTML = '';
     $('kimDugme').append('Ben: ');
     const b = document.createElement('b'); b.textContent = durum.kim || 'seçin'; $('kimDugme').appendChild(b);
@@ -623,6 +706,10 @@
     c.querySelector('.b').textContent = k.bas;
     c.querySelector('.e').textContent = '– ' + k.bit;
     c.querySelector('.musteri span').textContent = k.musteri;
+    if (gecmisMi(k)) {
+      const r = document.createElement('span'); r.className = 'rozet donus'; r.textContent = '↩ Dönüşü girin';
+      c.querySelector('.musteri').appendChild(r);
+    }
     if (k.durum !== 'Planlandı') {
       const r = document.createElement('span');
       r.className = 'rozet ' + (k.durum === 'Tamamlandı' ? 'tamam' : 'iptal');
@@ -762,6 +849,11 @@
     cariCiz();
     etiketCiz();
     $('durumBlok').hidden = !k;
+    const gecti = !!(k && gecmisMi(k));
+    $('donusUyari').hidden = !gecti;
+    if (gecti) $('donusUyari').textContent = (k.etiketler || []).length
+      ? '↩ Servis günü geçti. Aşağıda her halının dönüş durumunu seçip kaydedin; servis kendiliğinden tamamlanır.'
+      : '↩ Servis günü geçti. Yapıldıysa durumu "Tamamlandı", yapılmadıysa "İptal" seçip kaydedin.';
     durumCiz();
     const bg = $('baglantilar'); bg.textContent = '';
     if (k) {
@@ -1036,6 +1128,9 @@
     const v = formVerisi();
     $('formHata').hidden = true;
     if (!durum.kim) { kimSor(); return; }
+    // Günü geçmiş servis: bütün halıların dönüş durumu seçildiyse servis kendiliğinden tamamlanır
+    let otoTamam = false;
+    if (durum.duzenlenen && v.durum === 'Planlandı' && gecmisMi(durum.duzenlenen) && v.etiketler.length && v.etiketler.every(e => e.r)) { v.durum = 'Tamamlandı'; otoTamam = true; }
     const e = eksikler(v);
     if (e.length) { $('formHata').hidden = false; $('formHata').textContent = 'Eksik: ' + e.join(', ') + '.'; $('formKatman').scrollTop = 0; return; }
     if (v.bit <= v.bas) { $('formHata').hidden = false; $('formHata').textContent = 'Bitiş saati başlangıçtan sonra olmalı.'; return; }
@@ -1084,7 +1179,14 @@
         haftaYukle(true);
         if (!durum.kayitlar[hafta]) haftaYukle();
         const ek = r.cakisma && r.cakisma.length && !c.length ? ' — Dikkat: ' + cakismaMetni(r.cakisma) : '';
-        tost((v.no ? k.no + ' güncellendi' : k.no + ' kaydedildi') + ek, !!ek);
+        if (durum.kapanmamis) durum.kapanmamis = durum.kapanmamis.filter(x => x.no !== k.no).concat(gecmisMi(k) ? [k] : []).sort((a, b) => (b.tarih + b.bas).localeCompare(a.tarih + a.bas));
+        if (durum.musteride) {
+          durum.musteride = durum.musteride.filter(x => !(x.tur === 'servis' && x.no === k.no));
+          if (k.durum !== 'İptal') (k.etiketler || []).forEach(e => { if (e.r === 'rezerve') durum.musteride.push({ tur: 'servis', no: k.no, tarih: k.tarih, gun: gunFarki(k.tarih), musteri: k.musteri, k: e.k || '', c: e.c || '', o: e.o || '', a: e.a }); });
+          durum.musteride.sort((a, b) => b.gun - a.gun);
+        }
+        kapanmamisCiz(); musterideCiz();
+        tost((v.no ? k.no + (otoTamam ? ' tamamlandı' : ' güncellendi') : k.no + ' kaydedildi') + ek, !!ek);
       })
       .catch(err => { $('formHata').hidden = false; $('formHata').textContent = err.message; $('formKatman').scrollTop = 0; })
       .finally(() => { btn.disabled = false; if (!durum.onayBekliyor) btn.textContent = 'Kaydet'; else btn.textContent = 'Yine de kaydet'; });
@@ -1126,7 +1228,7 @@
   }
   function aramayiKapat() {
     $('ara').value = ''; $('araTemizle').hidden = true; araSira++;
-    $('yakinBaslik').textContent = 'Önümüzdeki servisler'; yakinCiz();
+    $('yakinBaslik').textContent = 'Önümüzdeki servisler'; yakinCiz(); kapanmamisCiz(); musterideCiz();
   }
   $('ara').addEventListener('input', () => {
     const q = $('ara').value.trim();
@@ -1135,7 +1237,7 @@
     if (q.length < 2) { if (!q) aramayiKapat(); return; }
     araZaman = setTimeout(() => {
       const sira = ++araSira;
-      $('yakinBaslik').textContent = 'Aranıyor…';
+      $('yakinBaslik').textContent = 'Aranıyor…'; $('kapanmamisKutu').hidden = true; $('musteridekiKutu').hidden = true;
       sor({ islem: 'ara', q: q })
         .then(r => { if (sira === araSira) aramaCiz(r.sonuclar || [], q); })
         .catch(e => { if (sira === araSira) { $('yakinBaslik').textContent = 'Arama yapılamadı'; tost(e.message, true); } });
