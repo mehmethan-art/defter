@@ -758,7 +758,7 @@
         const sifir = adet === 0 || x._durum === 'stokdisi' || x._durum === 'yok';
         if (once.length && sifir) {   // Shopify'da adet varsa (stokta 2'den 1'i satıldı gibi) uyarı çıkmaz
           kart.appendChild(el('div', 'urun-bilgi' + (sifir ? ' uyari' : ''),
-            '↺ Bu kod daha önce satıldı: ' + once.join(', ') + ' · Shopify\'da ' + (adet || 0) + ' adet görünüyor. Etiketi kontrol edin.'));
+            '↺ Bu kod daha önce satıldı: ' + once.join(', ') + ' · stokta ' + (adet || 0) + ' adet görünüyor. Etiketi kontrol edin.'));
         }
       }
       if (x.siparis) kart.appendChild(girdi(x.cins || '', 'Model / renk', { placeholder: 'örn. Zen 01 Grey', autocapitalize: 'words' }, v => { x.cins = v; taslakSakla(); }));
