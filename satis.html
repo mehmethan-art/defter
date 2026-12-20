@@ -101,6 +101,7 @@
   .urun-bilgi{font-size:14px;margin:-2px 0 10px;color:var(--soluk)}
   .urun-bilgi.iyi{color:#2e6b34;font-weight:600}
   .urun-bilgi.uyari{color:#8a5a00}
+  input.hatali{border-color:#c0392b;background:#fff6f5}
   .ara-toplam{text-align:right;font-size:14px;color:var(--soluk);font-variant-numeric:tabular-nums}
   .ekle{border:1px dashed var(--soluk);background:none;border-radius:12px;width:100%;padding:12px;cursor:pointer;font-weight:600;color:var(--vurgu)}
   .ozet{margin-top:14px;border-top:1px solid var(--cizgi);padding-top:12px;font-variant-numeric:tabular-nums}
@@ -271,7 +272,7 @@
 
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
-<script src="lib/urun-bul.js?v=39"></script>
+<script src="lib/urun-bul.js?v=40"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -643,6 +644,37 @@
 
   function bosKalem() { return { barkod: '', stok: '', olcu: '', cins: '', adet: '1', fiyat: '', siparis: false }; }
 
+  /* ---- Kod ve ölçü kontrolleri (20.12.2026) ---- */
+  const kayitKodu = k => window.hzKayitKodu ? hzKayitKodu(k) : String(k || '').trim();
+  /** Bu kodun daha önceki satışları (düzenlenen satış hariç). */
+  function oncekiSatislar(kod) {
+    const sku = kayitKodu(kod); if (!sku || !/\d{6}/.test(sku)) return [];
+    const haric = durum.duzenlenen ? durum.duzenlenen.no : '';
+    const bul = [];
+    (durum.satislar || []).forEach(st => {
+      if (st.no === haric) return;
+      (st.kalemler || []).forEach(k => { if (!k.siparis && kayitKodu(k.stok) === sku) bul.push(st.no); });
+    });
+    return bul.filter((n, i) => bul.indexOf(n) === i);
+  }
+  /** Ölçü yazımını düzeltir: "200*300", "200X300" → "200x300"; "r 160" → "R:160". */
+  function olcuDuzelt(v) {
+    let t = String(v || '').trim().replace(/\s*[x×X*]\s*/g, 'x').replace(/^!+/, '');
+    const r = t.match(/^R\s*[:.]?\s*(\d{2,4})(.*)$/i); if (r) t = 'R:' + r[1] + r[2];
+    const mt = t.match(/^(\d{1,2})[.,](\d{1,2})x(\d{1,2})[.,](\d{1,2})$/);   // metre: 1.60x2.60 → 160x260
+    if (mt) { const cm = (x, y) => Math.round(parseFloat(x + '.' + y) * 100); t = cm(mt[1], mt[2]) + 'x' + cm(mt[3], mt[4]); }
+    return t;
+  }
+  /** Geçerli ölçü: en×boy (cm), R:çap, ya da m² ("3.05 m2"); sonuna ":m²" eklenebilir. */
+  function olcuGecerli(v) {
+    const t = olcuDuzelt(v);
+    let m = t.match(/^(\d{2,4})x(\d{2,4})(?:\s*[:=]\s*[\d.,]+)?$/);
+    if (m) { const a = +m[1], b = +m[2]; return a >= 20 && b >= 20 && a <= 1500 && b <= 2000; }
+    m = t.match(/^R:(\d{2,4})(?:\s*[:=]\s*[\d.,]+)?$/);
+    if (m) return +m[1] >= 30 && +m[1] <= 800;
+    return /^\d+(?:[.,]\d+)?\s*m(?:2|²)$/i.test(t);
+  }
+
   /* Stok kodu yazılınca ürünün adı, ölçüsü, fiyatı ve (sitede varsa) barkodu gelir; alanlar yine düzenlenebilir. */
   function kalemUrunBul(x) {
     const kod = String(x.stok || '').trim();
@@ -657,6 +689,7 @@
         if (u.barkod && !x.barkod) x.barkod = u.barkod;
         if (u.fiyat > 0) x.fiyat = sayiYaz(u.fiyat);
         x._durum = u.stokta ? 'stokta' : 'stokdisi';
+        x._stokAdet = typeof u.stokAdet === 'number' ? u.stokAdet : null;
       }
       kalemCiz(); taslakSakla();
     }).catch(() => { if (x._kod === kod) { x._durum = 'hata'; x._kod = ''; kalemCiz(); } });
@@ -715,11 +748,25 @@
         yok: ['uyari', 'Bu stok kodu bulunamadı; bilgileri elle girin.'],
         hata: ['uyari', 'Ürün bilgisine ulaşılamadı; bilgileri elle girin.']
       }[x._durum] || (x.cins ? ['', x.cins] : null);
-      if (mesaj) {
+      if (mesaj && !(x.siparis && !x._durum)) {
         const bilgi = kart.appendChild(el('div', 'urun-bilgi' + (mesaj[0] ? ' ' + mesaj[0] : ''), mesaj[1]));
         if (x.cins && x.stok) hzGorselEkle(bilgi, x.stok, sor);
       }
-      kart.appendChild(girdi(x.olcu, 'Ölçü', { placeholder: 'örn. 200x300' }, v => { x.olcu = v; taslakSakla(); }));
+      if (!x.siparis && x.stok) {
+        const once = oncekiSatislar(x.stok);
+        const adet = typeof x._stokAdet === 'number' ? x._stokAdet : null;
+        const sifir = adet === 0 || x._durum === 'stokdisi' || x._durum === 'yok';
+        if (once.length && sifir) {   // Shopify'da adet varsa (stokta 2'den 1'i satıldı gibi) uyarı çıkmaz
+          kart.appendChild(el('div', 'urun-bilgi' + (sifir ? ' uyari' : ''),
+            '↺ Bu kod daha önce satıldı: ' + once.join(', ') + ' · Shopify\'da ' + (adet || 0) + ' adet görünüyor. Etiketi kontrol edin.'));
+        }
+      }
+      if (x.siparis) kart.appendChild(girdi(x.cins || '', 'Model / renk', { placeholder: 'örn. Zen 01 Grey', autocapitalize: 'words' }, v => { x.cins = v; taslakSakla(); }));
+      kart.appendChild(girdi(x.olcu, 'Ölçü (cm)', { placeholder: 'örn. 200x300 · yuvarlak R:160' }, (v, son, i) => {
+        x.olcu = v;
+        if (son && i) { const d = olcuDuzelt(v); if (d !== v) { i.value = d; x.olcu = d; } i.classList.toggle('hatali', !!d && !olcuGecerli(d)); }
+        taslakSakla();
+      }));
       const yan2 = el('div', 'alan yan');
       const adet = girdi(x.adet, 'Adet', { inputmode: 'numeric', class: 'sayi' }, v => { x.adet = v; ozetCiz(); taslakSakla(); });
       adet.style.flex = '0 0 30%';
@@ -837,7 +884,7 @@
     v.eposta = epostaDuzelt(v.eposta); v.fEposta = epostaDuzelt(v.fEposta);
     v.kimlikNo = (durum.faturaFarkli ? $('fVn').value : $('fTc').value).replace(/\D/g, '');
     v.cari = durum.cari || '';
-    v.kalemler = durum.kalemler.map(k => ({ barkod: k.barkod.trim(), stok: k.stok.trim(), olcu: k.olcu.trim(), cins: (k.cins || '').trim(), adet: Math.round(Number(String(k.adet).replace(',', '.'))), fiyat: sayiOku(k.fiyat), siparis: k.siparis }))
+    v.kalemler = durum.kalemler.map(k => ({ barkod: k.barkod.trim(), stok: kayitKodu(k.stok), olcu: olcuDuzelt(k.olcu), cins: (k.cins || '').trim(), adet: Math.round(Number(String(k.adet).replace(',', '.'))), fiyat: sayiOku(k.fiyat), siparis: k.siparis }))
       .filter(k => k.barkod || k.stok || k.olcu || k.fiyat > 0);
     v.odemeler = durum.odemeler.map(o => ({ sekil: o.sekil, tutar: sayiOku(o.tutar), taksit: Number(o.taksit) || 1, banka: o.sekil === 'Kredi kartı' ? (o.banka || '') : '' }))
       .filter(o => o.sekil || o.tutar > 0);
@@ -913,7 +960,26 @@
       if (!(k.stok || k.barkod || k.olcu)) return formHata((i + 1) + '. ürün: barkod, stok kodu ya da ölçüden en az birini yazın.');
       if (!(k.adet >= 1)) return formHata((i + 1) + '. ürün: adet en az 1 olmalı.');
       if (!(k.fiyat > 0)) return formHata((i + 1) + '. ürün: adet fiyatını yazın.');
+      if (k.olcu && !olcuGecerli(k.olcu)) return formHata((i + 1) + '. ürün: ölçü "' + k.olcu + '" anlaşılmadı. 200x300 (cm), yuvarlakta R:160 ya da 3,05 m2 biçiminde yazın.' + (k.siparis ? ' Model ve renk için "Model / renk" kutusunu kullanın.' : ''));
+      if (k.siparis && !k.cins && !k.stok) return formHata((i + 1) + '. ürün (sipariş): "Model / renk" kutusunu doldurun.');
     }
+    // Aynı kod iki satırda: bir kez uyar, ikinci basışta kaydet
+    const ciftler = [];
+    v.kalemler.forEach((k, i) => { if (k.stok && !k.siparis && v.kalemler.findIndex(z => !z.siparis && z.stok === k.stok) !== i) ciftler.push(k.stok); });
+    const ciftAnahtar = ciftler.join(',');
+    if (ciftler.length && durum._ciftOnay !== ciftAnahtar) {
+      durum._ciftOnay = ciftAnahtar;
+      return formHata('Aynı stok kodu birden fazla satırda: ' + ciftler.join(', ') + '. Kaydet\'e tekrar basarsanız bu satırlar tek satırda birleşir, adet toplanır.');
+    }
+    if (ciftler.length) {   // ikinci basış: aynı kod ve aynı fiyatlı satırlar birleşir
+      const birlesik = [];
+      v.kalemler.forEach(k => {
+        const e = !k.siparis && k.stok ? birlesik.find(z => !z.siparis && z.stok === k.stok && z.fiyat === k.fiyat) : null;
+        if (e) e.adet += k.adet; else birlesik.push(Object.assign({}, k));
+      });
+      v.kalemler = birlesik;
+    }
+    durum._ciftOnay = '';
     for (let i = 0; i < v.odemeler.length; i++) {
       const o = v.odemeler[i];
       if (!o.sekil) return formHata((i + 1) + '. ödeme: ödeme şeklini seçin.');

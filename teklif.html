@@ -288,7 +288,7 @@
 <div id="pdfSahne" aria-hidden="true"></div>
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
-<script src="lib/urun-bul.js?v=39"></script>
+<script src="lib/urun-bul.js?v=40"></script>
 <script>
 (function () {
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
@@ -588,7 +588,7 @@
   /* ---- Form ---- */
   function bosKalem(grup) { return { grup: grup || '', cins: '', stok: '', en: '', boy: '', adet: '1', birim: 'm2', fiyat: '', site: false }; }
   function kalemOku(k) {
-    return { grup: String(k.grup || '').trim(), cins: String(k.cins || '').trim(), stok: String(k.stok || '').trim(),
+    return { grup: String(k.grup || '').trim(), cins: String(k.cins || '').trim(), stok: window.hzKayitKodu ? hzKayitKodu(k.stok) : String(k.stok || '').trim(),
       en: sayiOku(k.en) || 0, boy: sayiOku(k.boy) || 0, adet: Math.round(Number(String(k.adet).replace(',', '.'))) || 0,
       birim: k.birim === 'adet' ? 'adet' : 'm2', fiyat: sayiOku(k.fiyat) || 0, site: k.site === true };
   }
