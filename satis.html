@@ -409,16 +409,16 @@
     $('fBekleyen').textContent = 'Fatura bekleyen' + (bekleyen ? ' (' + bekleyen + ')' : '');
     $('fBekleyen').setAttribute('aria-pressed', durum.filtre === 'Bekliyor' ? 'true' : 'false');
     $('fTumu').setAttribute('aria-pressed', durum.filtre === 'Tümü' ? 'true' : 'false');
-    // Açık hesap: yalnız muhasebe görür
+    // Açık hesap: herkes görür (kapatma düğmesi yalnız muhasebede)
     const acik = acikHesaplar();
-    $('fAcik').hidden = !durum.mkod;
+    $('fAcik').hidden = !acik.length;
     $('fAcik').textContent = 'Açık hesap' + (acik.length ? ' (' + acik.length + ')' : '');
     $('fAcik').setAttribute('aria-pressed', durum.filtre === 'Acik' ? 'true' : 'false');
     const degisen = durum.satislar.filter(s => s.faturaSonrasi && s.durum === 'Kesildi');
     $('fDegisen').hidden = !durum.mkod || !degisen.length;
     $('fDegisen').textContent = 'Faturadan sonra değişen (' + degisen.length + ')';
     $('fDegisen').setAttribute('aria-pressed', durum.filtre === 'Degisen' ? 'true' : 'false');
-    if (!durum.mkod && (durum.filtre === 'Acik' || durum.filtre === 'Degisen')) durum.filtre = 'Bekliyor';
+    if (!durum.mkod && durum.filtre === 'Degisen') durum.filtre = 'Bekliyor';
     // Yalnız muhasebe girişinde: faturası bekleyen satışların KDV dahil toplamı
     const bek = durum.satislar.filter(s => s.durum === 'Bekliyor');
     $('muhOzet').hidden = !durum.mkod;
