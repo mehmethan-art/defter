@@ -272,7 +272,7 @@
       <div class="bilgi" style="margin:-6px 0 12px">Her halı için etiketin fotoğrafını çekin, adedini yazın. Halı dönünce ya da satılınca durumunu değiştirin.</div>
       <div class="etiketler" id="etiketler" aria-labelledby="etiketBaslik"></div>
       <div class="etiket-ekle-cift" id="etiketEkle"><button type="button" class="etiket-ekle" id="etiketCek">📸 Çek</button><button type="button" class="etiket-ekle" id="etiketGaleri">🖼️ Galeri</button><button type="button" class="etiket-ekle" id="etiketKodla">⌨️ Stok kodu</button></div>
-      <input type="file" id="etiketDosya" accept="image/*" hidden>
+      <input type="file" id="etiketDosya" accept="image/*" multiple hidden>
         <input type="file" id="etiketKamera" accept="image/*" capture="environment" hidden>
       <div class="etiket-toplam" id="etiketToplam" hidden></div>
     </div>
@@ -737,14 +737,18 @@
   /* Tablette (Android 14+) kamerasız dosya alanı yalnız galeriyi açar; Çek düğmesi kamerayı doğrudan açar */
   $('etiketCek').addEventListener('click', () => etiketSec('etiketKamera'));
   $('etiketGaleri').addEventListener('click', () => etiketSec('etiketDosya'));
+  // Galeriden birden çok fotoğraf seçilebilir: her fotoğraf ayrı bir halı satırı olur (sırayla gönderilir)
   ['etiketDosya', 'etiketKamera'].forEach(alan => $(alan).addEventListener('change', () => {
-    const dosya = $(alan).files[0]; if (!dosya) return;
+    let dosyalar = Array.from($(alan).files || []); if (!dosyalar.length) return;
     const hedef = fotoHedef; fotoHedef = null;
-    fotoKucult(dosya).then(veri => {
-      if (hedef && satirlar.indexOf(hedef) >= 0) { hedef.yerel = veri; hedef.istekId = rastgele(); gonder(hedef); return; }
+    if (hedef) dosyalar = dosyalar.slice(0, 1);
+    const yer = EN_FAZLA - satirlar.length;
+    if (!hedef && dosyalar.length > yer) { tost('Bir emanette en çok ' + EN_FAZLA + ' halı satırı olabilir; ilk ' + Math.max(0, yer) + ' fotoğraf eklendi.', true); dosyalar = dosyalar.slice(0, Math.max(0, yer)); }
+    dosyalar.reduce((zincir, dosya) => zincir.then(() => fotoKucult(dosya).then(veri => {
+      if (hedef && satirlar.indexOf(hedef) >= 0) { hedef.yerel = veri; hedef.istekId = rastgele(); return gonder(hedef); }
       const e = { anahtar: ++sayac, f: '', a: 1, r: 'emanette', yerel: veri, durum: 'yukleniyor', istekId: rastgele() };
-      satirlar.push(e); satirCiz(); gonder(e);
-    }).catch(err => tost(err.message, true));
+      satirlar.push(e); satirCiz(); return gonder(e);
+    }).catch(err => tost(err.message, true))), Promise.resolve());
   }));
 
   function buyukAc(e, i) {

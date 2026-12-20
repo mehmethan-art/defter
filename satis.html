@@ -472,21 +472,35 @@
 
   /* ---- Detay ---- */
   /* Küçük kalan (500 ₺ altı) indirim sayılır: tek adetli en pahalı ürünün fiyatından düşülür, satış ödenen tutara eşitlenir */
+  /* İndirim önce tek adetli en pahalı üründen düşülür; yetmezse ürünlere tutarları oranında dağıtılır. Toplam tam olarak ödenen tutara iner. */
   function kapatmaHedefi(s) {
+    const r2 = x => Math.round(x * 100) / 100;
+    const yeni = s.kalemler.map(k => k.fiyat);
     let en = -1;
     s.kalemler.forEach((k, i) => { if (k.adet === 1 && k.fiyat > s.kalan && (en < 0 || k.fiyat > s.kalemler[en].fiyat)) en = i; });
-    if (en < 0) s.kalemler.forEach((k, i) => { const d = s.kalan / k.adet; if (Math.abs(d * 100 - Math.round(d * 100)) < 1e-6 && k.fiyat > d && (en < 0 || k.fiyat > s.kalemler[en].fiyat)) en = i; });
-    if (en < 0) return null;
-    const k = s.kalemler[en];
-    return { i: en, eski: k.fiyat, yeni: Math.round((k.fiyat - s.kalan / k.adet) * 100) / 100 };
+    if (en >= 0) yeni[en] = r2(yeni[en] - s.kalan);
+    else {
+      const top = s.kalemler.reduce((t, k) => t + k.adet * k.fiyat, 0);
+      if (!(top > s.kalan)) return null;
+      s.kalemler.forEach((k, i) => { yeni[i] = r2(k.fiyat - s.kalan * (k.adet * k.fiyat / top) / k.adet); });
+      // yuvarlama farkı tek adetli bir satıra (yoksa ilk satıra) yazılır
+      const fark = r2(s.odenen - s.kalemler.reduce((t, k, i) => t + k.adet * yeni[i], 0));
+      const j = Math.max(0, s.kalemler.findIndex(k => k.adet === 1));
+      if (Math.abs(fark) >= 0.01) {
+        if (s.kalemler[j].adet !== 1 && Math.abs(fark / s.kalemler[j].adet * 100 - Math.round(fark / s.kalemler[j].adet * 100)) > 1e-6) return null;
+        yeni[j] = r2(yeni[j] + fark / s.kalemler[j].adet);
+      }
+      if (yeni.some(x => x < 0)) return null;
+    }
+    return { yeni: yeni, degisen: s.kalemler.map((k, i) => ({ i: i, eski: k.fiyat, yeni: yeni[i] })).filter(d => d.eski !== d.yeni) };
   }
   function kalaniKapat(s, h, btn) {
     const v = { no: s.no, tarih: s.tarih, temsilci: s.temsilci, faturaFarkli: s.faturaFarkli, kim: durum.kim || 'Muhasebe', kimlikNo: s.kimlikNo, cari: s.cari || '',
-      kalemler: s.kalemler.map((k, i) => Object.assign({}, k, i === h.i ? { fiyat: h.yeni } : {})), odemeler: s.odemeler };
+      kalemler: s.kalemler.map((k, i) => Object.assign({}, k, { fiyat: h.yeni[i] })), odemeler: s.odemeler };
     Object.keys(ALANLAR).forEach(a => { v[a] = s[a] || ''; });
     v.not = (s.not ? s.not + '\n' : '') + tl(s.kalan) + ' fark indirim olarak kapatıldı (' + new Date().toLocaleDateString('tr-TR') + ').';
     btn.disabled = true; btn.textContent = 'Kaydediliyor…';
-    sor({ islem: 'satisKaydet', veri: v, mkod: durum.mkod, istekId: 'kapat-' + s.no + '-' + Date.now().toString(36) })
+    sor({ islem: 'satisKaydet', veri: v, mkod: durum.mkod || undefined, istekId: 'kapat-' + s.no + '-' + Date.now().toString(36) })
       .then(r => { satisGuncelle(r.satis); durum.acik = r.satis; detayCiz(r.satis); tost(s.no + ': kalan kapatıldı'); })
       .catch(e => { btn.disabled = false; btn.textContent = 'Tekrar dene'; tost(e.message, true); });
   }
@@ -645,11 +659,13 @@
     else islem.appendChild(el('div', 'ipucu', 'İptal edilen satışı yalnız muhasebe değiştirebilir.'));
     if (s.durum === 'Kesildi' && !durum.mkod) islem.appendChild(el('div', 'ipucu', 'Faturası kesildi: ürün ya da tutar değişirse muhasebe bilgilendirilir.'));
 
-    if (durum.mkod && s.durum !== 'İptal' && s.kalan > 0.004 && s.kalan < 500) {
+    // Kalan çoğunlukla yapılan indirimdir: herkes kapatabilir; faturası kesilmişse muhasebeye not düşer
+    // Kalan toplamın dörtte birinden fazlaysa büyük ihtimalle gerçek borçtur (kapora vb.): düğme çıkmaz
+    if (s.durum !== 'İptal' && s.kalan > 0.004 && s.odenen > 0 && s.kalan <= s.toplam * 0.25) {
       const h = kapatmaHedefi(s);
       if (h) {
         const b = el('button', 'ikinci', 'Kalan ' + tl(s.kalan) + "'yi indirim olarak kapat"); b.type = 'button';
-        const ip = el('div', 'ipucu', (h.i + 1) + '. ürünün adet fiyatı ' + tl(h.eski) + ' → ' + tl(h.yeni) + ' olur; toplam ödenen tutara eşitlenir.');
+        const ip = el('div', 'ipucu', h.degisen.map(d => (d.i + 1) + '. ürünün adet fiyatı ' + tl(d.eski) + ' → ' + tl(d.yeni)).join(', ') + ' olur; toplam ödenen tutara (' + tl(s.odenen) + ') eşitlenir. Ödeme sonra gelecekse basmayın.' + (s.durum === 'Kesildi' ? ' Faturası kesildiği için muhasebeye bildirilir.' : ''));
         b.addEventListener('click', () => {
           if (b.dataset.onay !== '1') { b.dataset.onay = '1'; b.textContent = 'Emin misiniz? Onay için tekrar dokunun'; setTimeout(() => { b.dataset.onay = ''; b.textContent = 'Kalan ' + tl(s.kalan) + "'yi indirim olarak kapat"; }, 4000); return; }
           kalaniKapat(s, h, b);
