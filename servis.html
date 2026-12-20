@@ -859,14 +859,16 @@
       st.value = e.k || ''; st.setAttribute('aria-label', (i + 1) + '. halının stok kodu');
       const mesaj = {
         araniyor: ['', 'Ürün aranıyor…'],
-        stokta: ['iyi', '✓ ' + [e.c, e.o ? e.o.replace('x', '×') + ' cm' : '', e.p ? tl(e.p) : ''].filter(Boolean).join(' · ')],
-        stokdisi: ['uyari', [e.c, e.o ? e.o.replace('x', '×') + ' cm' : '', e.p ? tl(e.p) : ''].filter(Boolean).join(' · ') + ' · stokta görünmüyor'],
+        okunuyor: ['', '🔎 Etiket okunuyor…'],
+        okunamadi: ['uyari', 'Etiket okunamadı. Stok kodunu yazın.'],
+        stokta: [e._oto === 'tahmin' ? 'uyari' : 'iyi', (e._oto ? (e._oto === 'tahmin' ? 'Etiketten okundu, kodu etiketle karşılaştırın: ' : '✓ Etiketten: ') : '✓ ') + [e.c, e.o ? e.o.replace('x', '×') + ' cm' : '', e.p ? tl(e.p) : ''].filter(Boolean).join(' · ')],
+        stokdisi: ['uyari', [e.c, e.o ? e.o.replace('x', '×') + ' cm' : '', e.p ? tl(e.p) : ''].filter(Boolean).join(' · ') + ' · stokta görünmüyor' + (e._oto === 'tahmin' ? ' · kodu etiketle karşılaştırın' : '')],
         yok: ['uyari', 'Bu stok kodu bulunamadı.'],
         hata: ['uyari', 'Ürün bilgisine ulaşılamadı.']
       }[e._durum] || (e.c ? ['', [e.c, e.o ? e.o.replace('x', '×') + ' cm' : '', e.p ? tl(e.p) : ''].filter(Boolean).join(' · ')] : null);
       if (mesaj) { bilgi.hidden = false; bilgi.textContent = mesaj[1]; if (mesaj[0]) bilgi.classList.add(mesaj[0]); }
       if (e.c && e.k && e._durum !== 'araniyor') hzGorselEkle(bilgi, e.k, sor);
-      st.addEventListener('input', () => { e.k = st.value.toUpperCase(); });
+      st.addEventListener('input', () => { e.k = st.value.toUpperCase(); e._oto = ''; });
       st.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); st.blur(); } });
       st.addEventListener('blur', () => { e.k = st.value.trim().toUpperCase(); etiketUrunBul(e); });
 
@@ -941,7 +943,7 @@
   function etiketGonder(e) {
     e.durum = 'yukleniyor'; etiketCiz();
     return sor({ islem: 'etiketYukle', veri: e.yerel, istekId: e.istekId })
-      .then(r => { e.f = r.id; e.durum = 'tamam'; fotoBellek[r.id] = e.yerel; })
+      .then(r => { e.f = r.id; e.durum = 'tamam'; fotoBellek[r.id] = e.yerel; etiketTani(e); })
       .catch(err => { e.durum = 'hata'; tost(err.message, true); })
       .finally(() => { if (etiketSatirlari.indexOf(e) >= 0 && !$('formKatman').hidden) etiketCiz(); });
   }
@@ -950,6 +952,18 @@
   function etiketSec(alan, mevcutSatira) {
     if (!mevcutSatira) { fotoHedef = null; if (etiketSatirlari.length >= 30) { tost('Bir serviste en çok 30 halı satırı olabilir.', true); return; } }
     $(alan).value = ''; $(alan).click();
+  }
+  /* Fotoğraf yüklenince etiketteki SKU / barkod / ölçü okunur, ürün katalogdan gelir. Kod elle yazılmışsa dokunulmaz. */
+  function etiketTani(e) {
+    if (!e.f || (e.k && e.k.trim())) return;
+    e._durum = 'okunuyor';
+    sor({ islem: 'etiketTani', id: e.f }).then(r => {
+      if (etiketSatirlari.indexOf(e) < 0 || (e.k && e.k.trim())) return;
+      const u = r.urun;
+      if (!u) e._durum = 'okunamadi';
+      else { e.k = u.sku; e._kod = u.sku; e.c = u.cins; e.o = u.en && u.boy ? u.en + 'x' + u.boy : ''; e.p = u.fiyat; e._oto = r.guven; e._durum = u.stokta ? 'stokta' : 'stokdisi'; }
+      if (!$('formKatman').hidden) etiketCiz();
+    }).catch(() => { if (e._durum === 'okunuyor') { e._durum = 'okunamadi'; if (!$('formKatman').hidden) etiketCiz(); } });
   }
   function etiketUrunBul(e) {
     const kod = String(e.k || '').trim();
