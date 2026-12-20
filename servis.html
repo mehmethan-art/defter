@@ -852,7 +852,7 @@
     const gecti = !!(k && gecmisMi(k));
     $('donusUyari').hidden = !gecti;
     if (gecti) $('donusUyari').textContent = (k.etiketler || []).length
-      ? '↩ Servis günü geçti. Aşağıda her halının dönüş durumunu seçip kaydedin; servis kendiliğinden tamamlanır.'
+      ? '↩ Servis günü geçti. Her halının dönüş durumunu seçmeden kayıt yapılamaz; hepsi seçilince servis kendiliğinden tamamlanır.'
       : '↩ Servis günü geçti. Yapıldıysa durumu "Tamamlandı", yapılmadıysa "İptal" seçip kaydedin.';
     durumCiz();
     const bg = $('baglantilar'); bg.textContent = '';
@@ -1139,12 +1139,12 @@
       $('formHata').hidden = false; $('formHata').textContent = 'Gönderilemeyen etiket fotoğrafı var: “Tekrar dene”ye basın ya da o satırı silin.';
       $('formKatman').scrollTop = 0; return;
     }
-    const durumsuz = v.durum === 'Tamamlandı' ? etiketSatirlari.map((e, i) => (e.f || e.k) && !e.r ? i + 1 : 0).filter(Boolean) : [];
-    if (durumsuz.length && !durum.onayBekliyor) {
-      durum.onayBekliyor = true;
-      $('formUyari').hidden = false;
-      $('formUyari').textContent = 'Dikkat: ' + durumsuz.join(', ') + '. halının dönüş durumu seçilmedi (geri geldi / rezerve / satıldı). Yine de kaydetmek için butona bir kez daha basın.';
-      $('kaydetDugme').classList.add('uyar'); $('kaydetDugme').textContent = 'Yine de kaydet';
+    // Tamamlanan ya da günü geçmiş serviste her halının dönüş durumu zorunlu (geri geldi / müşteride / satıldı)
+    const donusZorunlu = durum.duzenlenen && v.durum !== 'İptal' && (v.durum === 'Tamamlandı' || gecmisMi(durum.duzenlenen));
+    const durumsuz = donusZorunlu ? etiketSatirlari.map((e, i) => (e.f || e.k) && !e.r ? i + 1 : 0).filter(Boolean) : [];
+    if (durumsuz.length) {
+      $('formHata').hidden = false;
+      $('formHata').textContent = durumsuz.join(', ') + '. halının dönüş durumunu seçin: Geri geldi / Müşteride / Satıldı. Servis yapılmadıysa durumu "İptal" seçin.';
       $('formKatman').scrollTop = 0;
       return;
     }
