@@ -135,6 +135,26 @@
   .tost.hata{background:var(--hata)}
 /* Kod alanı: noktalı görünür ama "şifre" sayılmaz; Chrome kayıtlı e-postaları yan kutulara doldurmasın */
 .kod-alan{-webkit-text-security:disc;text-security:disc}
+  /* İade / alacak */
+  .iade-rozet{color:#2f5577;font-weight:600}
+  .iade-kayit{border-top:1px solid var(--cizgi);padding:10px 0}
+  .iade-kayit:first-of-type{border-top:0;padding-top:0}
+  .iade-kayit.iptal{opacity:.55}
+  .iade-kayit .ust{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .iade-kayit .ust b{flex:1}
+  .iade-kayit .muh{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .iade-urun{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--cizgi)}
+  .iade-urun:first-child{border-top:0;padding-top:0}
+  .iade-urun .bilgi2{flex:1;min-width:0}
+  .alacak-satir{border-top:1px solid var(--cizgi);padding:12px 0}
+  .alacak-satir:first-child{border-top:0;padding-top:0}
+  .alacak-satir .ust{display:flex;gap:10px;align-items:baseline;cursor:pointer}
+  .alacak-satir .ust b{flex:1}
+  .alacak-satir .tutar{font-weight:700;font-variant-numeric:tabular-nums}
+  .alacak-satir .hareket{display:flex;gap:10px;font-size:14px;color:var(--soluk);padding:4px 0}
+  .alacak-satir .hareket span:first-child{flex:1}
+  .arti{color:#2e6b34}.eksi2{color:var(--hata)}
+  .mahsup-bilgi{margin:-4px 0 10px;font-size:14px}
 </style>
 </head>
 <body>
@@ -152,6 +172,7 @@
       <button class="cip" type="button" data-filtre="Bekliyor" id="fBekleyen">Fatura bekleyen</button>
       <button class="cip" type="button" data-filtre="Acik" id="fAcik" hidden>Açık hesap</button>
       <button class="cip" type="button" data-filtre="Degisen" id="fDegisen" hidden>Faturadan sonra değişen</button>
+      <button class="cip" type="button" data-filtre="Iade" id="fIade" hidden>İadeler</button>
       <button class="cip" type="button" data-filtre="Tümü" id="fTumu">Tümü</button>
     </div>
     <div class="muh-ozet" id="muhOzet" hidden><span>Fatura bekleyen toplam</span><b id="muhOzetTutar"></b><small id="muhOzetAdet"></small></div>
@@ -161,6 +182,7 @@
     <div class="liste" id="liste"><div class="bos">Yükleniyor…</div></div>
 
     <div class="alt">
+      <button class="baglanti" id="alacakDugme" type="button" hidden>Müşteri alacakları</button>
       <button class="baglanti" id="muhDugme" type="button">Muhasebe girişi</button>
     </div>
   </div>
@@ -275,6 +297,19 @@
   <div class="kap form-govde" id="detayGovde"></div>
 </div>
 
+<!-- İade / değişim -->
+<div class="katman" id="iadeKatman" hidden>
+  <div class="form-ust"><div class="kap"><h2 id="iadeBaslik">İade / değişim</h2><button class="kapat" id="iadeKapat" type="button">Vazgeç</button></div></div>
+  <div class="kap form-govde" id="iadeGovde"></div>
+  <div class="alt-cubuk"><div class="kap"><button class="ana-dugme" id="iadeKaydet" type="button">Kaydet</button></div></div>
+</div>
+
+<!-- Müşteri alacakları (muhasebe) -->
+<div class="katman" id="alacakKatman" hidden>
+  <div class="form-ust"><div class="kap"><h2>Müşteri alacakları</h2><button class="kapat" id="alacakKapat" type="button">Kapat</button></div></div>
+  <div class="kap form-govde" id="alacakGovde"></div>
+</div>
+
 <div class="tost" id="tost" role="status" aria-live="polite"></div>
 
 <script src="lib/urun-bul.js?v=40"></script>
@@ -283,7 +318,10 @@
   const EXEC = 'https://script.google.com/macros/s/AKfycbxqekSIjF_2x5o5SbbRB3HQw9bLHGWrDoAf9YCkNhgRFczj98tju0IBW761scyF_nM/exec';
   const $ = id => document.getElementById(id);
   const AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-  const SEKILLER = ['Nakit', 'Kredi kartı', 'Havale / EFT', 'iyzico link'];
+  const SEKILLER = ['Nakit', 'Kredi kartı', 'Havale / EFT', 'iyzico link', 'Alacak mahsubu'];
+  const IADE_SEKILLER = ['Nakit', 'Kredi kartı', 'Havale / EFT', 'iyzico link'];
+  const IADE_SEBEPLERI = ['Beğenmedi', 'Ölçü uymadı', 'Renk / desen uymadı', 'Kusur / hasar', 'Fiyat farkı', 'Diğer'];
+  const IADE_HALI = ['Stoğa döndü', 'Tamire gitti', 'Tedarikçiye iade', 'Müşteride kaldı'];
   const TAKSITLI = ['Kredi kartı', 'iyzico link'];
   const BANKALAR = ['Akbank', 'Garanti', 'Halkbank', 'İş Bankası', 'QNB Finansbank', 'VakıfBank', 'Yapı Kredi', 'Ziraat', 'iyzico mağaza posu'];
   const ONBELLEK = 'hz_satis_onbellek', TASLAK = 'hz_satis_taslak';
@@ -293,11 +331,11 @@
 
   const durum = {
     kod: oku('hz_servis_kod'), mkod: oku('hz_muhasebe_kod'), kim: oku('hz_servis_kim'),
-    satislar: [], aramaSonuc: null, filtre: 'Bekliyor',
+    satislar: [], iadeler: [], aramaSonuc: null, filtre: 'Bekliyor', alacakOnbellek: {},
     personel: (function () { try { return JSON.parse(oku('hz_servis_personel') || '[]'); } catch (e) { return []; } })(),
     duzenlenen: null, faturaFarkli: false, kalemler: [], odemeler: [], acik: null
   };
-  try { const o = JSON.parse(oku(ONBELLEK) || 'null'); if (o && Array.isArray(o.satislar)) durum.satislar = o.satislar; } catch (e) {}
+  try { const o = JSON.parse(oku(ONBELLEK) || 'null'); if (o && Array.isArray(o.satislar)) durum.satislar = o.satislar; if (o && Array.isArray(o.iadeler)) durum.iadeler = o.iadeler; } catch (e) {}
 
   /* ---- Biçim ---- */
   function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -345,8 +383,9 @@
   function tazeleGoster(n) { bekleyen = Math.max(0, bekleyen + n); $('tazele').hidden = bekleyen === 0; }
   function listeAl(r) {
     durum.satislar = r.satislar || [];
+    if (Array.isArray(r.iadeler)) durum.iadeler = r.iadeler;
     if (Array.isArray(r.personel) && r.personel.length) { durum.personel = r.personel; yaz('hz_servis_personel', JSON.stringify(r.personel)); }
-    yaz(ONBELLEK, JSON.stringify({ satislar: durum.satislar }));
+    yaz(ONBELLEK, JSON.stringify({ satislar: durum.satislar, iadeler: durum.iadeler }));
     ciz();
   }
   function yukle() {
@@ -359,7 +398,7 @@
     if (i >= 0) durum.satislar[i] = s; else durum.satislar.unshift(s);
     durum.satislar.sort((a, b) => (b.tarih + b.no).localeCompare(a.tarih + a.no));
     if (durum.aramaSonuc) { const j = durum.aramaSonuc.findIndex(x => x.no === s.no); if (j >= 0) durum.aramaSonuc[j] = s; }
-    yaz(ONBELLEK, JSON.stringify({ satislar: durum.satislar }));
+    yaz(ONBELLEK, JSON.stringify({ satislar: durum.satislar, iadeler: durum.iadeler }));
     ciz();
   }
 
@@ -384,6 +423,7 @@
   function muhGuncelle() {
     $('muhRozet').hidden = !durum.mkod;
     $('muhDugme').textContent = durum.mkod ? 'Muhasebe girişinden çık' : 'Muhasebe girişi';
+    $('alacakDugme').hidden = !durum.mkod;
     if (durum.acik) detayCiz(durum.acik);
     filtreCiz();
   }
@@ -419,6 +459,11 @@
     $('fDegisen').textContent = 'Faturadan sonra değişen (' + degisen.length + ')';
     $('fDegisen').setAttribute('aria-pressed', durum.filtre === 'Degisen' ? 'true' : 'false');
     if (!durum.mkod && durum.filtre === 'Degisen') durum.filtre = 'Bekliyor';
+    const iadeBek = durum.iadeler.filter(x => x.durum === 'Bekliyor').length;
+    $('fIade').hidden = !durum.iadeler.length;
+    $('fIade').textContent = 'İadeler' + (iadeBek ? ' (' + iadeBek + ' bekliyor)' : '');
+    $('fIade').setAttribute('aria-pressed', durum.filtre === 'Iade' ? 'true' : 'false');
+    if (!durum.iadeler.length && durum.filtre === 'Iade') durum.filtre = 'Bekliyor';
     // Yalnız muhasebe girişinde: faturası bekleyen satışların KDV dahil toplamı
     const bek = durum.satislar.filter(s => s.durum === 'Bekliyor');
     $('muhOzet').hidden = !durum.mkod;
@@ -435,6 +480,7 @@
     filtreCiz();
     let liste, baslik, bos;
     if (durum.aramaSonuc) { liste = durum.aramaSonuc; baslik = 'Arama sonucu'; bos = 'Bulunamadı.'; }
+    else if (durum.filtre === 'Iade') return iadeListeCiz();
     else if (durum.filtre === 'Degisen') { liste = durum.satislar.filter(s => s.faturaSonrasi && s.durum === 'Kesildi'); baslik = 'Faturadan sonra değişen'; bos = 'Faturadan sonra değişen satış yok.'; }
     else if (durum.filtre === 'Acik') { liste = acikHesaplar(); baslik = 'Açık hesap · ' + tl(liste.reduce((t, s) => t + s.kalan, 0)) + ' · en eskisi üstte'; bos = 'Tahsilatı eksik satış yok.'; }
     else if (durum.filtre === 'Bekliyor') { liste = durum.satislar.filter(s => s.durum === 'Bekliyor'); baslik = 'Fatura bekleyen'; bos = 'Faturası bekleyen satış yok.'; }
@@ -451,6 +497,7 @@
       b.querySelector('.tutar').textContent = tl(s.toplam);
       const e = b.querySelector('.etk'); e.textContent = s.durum === 'Bekliyor' ? 'Fatura bekliyor' : s.durum === 'Kesildi' ? 'Fatura kesildi' : 'İptal'; e.classList.add(s.durum);
       if (s.faturaSonrasi && s.durum === 'Kesildi') b.querySelector('.alt-yazi').appendChild(el('span', 'fs-rozet', ' · ⚠ faturadan sonra değişti'));
+      if (satisIadeleri(s.no).length) b.querySelector('.alt-yazi').appendChild(el('span', 'iade-rozet', ' · ↩ iade'));
       if (s.kalan > 0.004 && s.durum !== 'İptal') { const x = b.querySelector('.kalan'); x.hidden = false; x.textContent = 'Kalan ' + tl(s.kalan) + (durum.filtre === 'Acik' ? ' · ' + gunOnce(s.tarih) : ''); }
       b.addEventListener('click', () => detayAc(s));
       k.appendChild(b);
@@ -621,6 +668,7 @@
       b.appendChild(el('b', null, (i + 1) + '. ' + ([k.stok, k.olcu].filter(Boolean).join(' · ') || 'Ürün') + (k.siparis ? ' (Sipariş)' : '')));
       if (k.cins) b.appendChild(el('div', 'bilgi', k.cins));
       b.appendChild(el('div', 'bilgi', [k.barkod ? 'Barkod ' + k.barkod : '', k.adet + ' × ' + tl(k.fiyat)].filter(Boolean).join(' · ')));
+      const ia = iadeEdilen(s.no)[i]; if (ia) b.appendChild(el('div', 'bilgi iade-rozet', '↩ ' + ia + ' adet iade edildi'));
       u.appendChild(b); u.appendChild(el('span', 't', tl(k.adet * k.fiyat)));
       d4.appendChild(u);
       if (k.stok) hzGorselEkle(b, k.stok, sor);
@@ -634,6 +682,7 @@
     if (s.odenen - s.toplam > 0.004) sat('Vade farkı / fazla tahsilat', tl(s.odenen - s.toplam));
     d4.appendChild(oz);
     g.appendChild(d4);
+    iadeBlokCiz(g, s);
 
     if (s.faturaSonrasi) {
       const d6 = el('div', 'blok fatura-sonrasi'); d6.appendChild(el('h3', null, '⚠ Faturadan sonra değişti'));
@@ -658,6 +707,9 @@
     if (duzenlenebilir) { const b = el('button', 'ikinci', 'Düzenle'); b.type = 'button'; b.addEventListener('click', () => formAc(s)); islem.appendChild(b); }
     else islem.appendChild(el('div', 'ipucu', 'İptal edilen satışı yalnız muhasebe değiştirebilir.'));
     if (s.durum === 'Kesildi' && !durum.mkod) islem.appendChild(el('div', 'ipucu', 'Faturası kesildi: ürün ya da tutar değişirse muhasebe bilgilendirilir.'));
+    if (s.durum !== 'İptal' && s.kalemler.some((k, i) => k.adet - (iadeEdilen(s.no)[i] || 0) > 0)) {
+      const b = el('button', 'ikinci', '↩ İade / değişim'); b.type = 'button'; b.addEventListener('click', () => iadeAc(s)); islem.appendChild(b);
+    }
 
     // Kalan çoğunlukla yapılan indirimdir: herkes kapatabilir; faturası kesilmişse muhasebeye not düşer
     // Kalan toplamın dörtte birinden fazlaysa büyük ihtimalle gerçek borçtur (kapora vb.): düğme çıkmaz
@@ -882,6 +934,7 @@
         sec.appendChild(b);
       });
       kart.appendChild(sec);
+      if (x.sekil === 'Alacak mahsubu') kart.appendChild(mahsupBilgi(x));
       if (x.sekil === 'Kredi kartı') {
         const bl = el('label', 'bas', 'Banka'); kart.appendChild(bl);
         const bs = el('div', 'alan cipler');
@@ -990,6 +1043,7 @@
       yaz(TASLAK, JSON.stringify(v)); $('taslakSil').hidden = false;
     }, 300);
   }
+  ['fTelefon', 'fMusteri'].forEach(id => $(id).addEventListener('blur', () => { if (durum.odemeler.some(o => o.sekil === 'Alacak mahsubu')) odemeCiz(); }));
   document.querySelectorAll('#formKatman input, #formKatman select, #formKatman textarea').forEach(i => {
     i.addEventListener('input', () => { $('formHata').hidden = true; taslakSakla(); });
     i.addEventListener('change', taslakSakla);
@@ -1079,6 +1133,9 @@
       if (o.sekil === 'Kredi kartı' && !o.banka) return formHata((i + 1) + '. ödeme: bankayı seçin.');
     }
     if (v.kimlikNo && v.kimlikNo.length !== 10 && v.kimlikNo.length !== 11) return formHata('Kimlik No 11 hane (T.C.), Vergi No 10 hane olmalı.');
+    const mahsup = v.odemeler.filter(o => o.sekil === 'Alacak mahsubu').reduce((a, o) => a + o.tutar, 0);
+    const bilinen = durum.alacakOnbellek[alacakAnahtar()];
+    if (mahsup > 0.004 && typeof bilinen === 'number' && mahsup > bilinen + 0.004) return formHata('Alacak mahsubu ' + tl(mahsup) + ', müşterinin alacağı ' + tl(Math.max(0, bilinen)) + '. Mahsup alacaktan fazla olamaz.');
     const t = hesap();   // Vade farkıyla tahsilat toplamı aşabilir; kayda izin verilir
 
     const btn = $('kaydetDugme'); btn.disabled = true; btn.textContent = 'Kaydediliyor…';
@@ -1094,6 +1151,335 @@
       .catch(e => formHata(e.message))
       .finally(() => { btn.disabled = false; ozetCiz(); });
   });
+
+  /* ---- İade / değişim ---- */
+  function satisIadeleri(no) { return durum.iadeler.filter(x => x.satisNo === no && x.durum !== 'İptal'); }
+  /** Satıştaki her ürün satırından kaç adet iade edildi (iptal edilen iadeler hariç). */
+  function iadeEdilen(no) {
+    const m = {};
+    satisIadeleri(no).forEach(x => (x.kalemler || []).forEach(k => { m[k.i] = (m[k.i] || 0) + k.adet; }));
+    return m;
+  }
+  function iadeEtiket(x) { return x.durum === 'İşlendi' ? ['Kesildi', 'İşlendi'] : x.durum === 'İptal' ? ['İptal', 'İptal edildi'] : ['Bekliyor', 'Muhasebe bekliyor']; }
+  function iadeOzet(x) { return x.nereye === 'Para iadesi' ? 'Para iadesi · ' + x.sekil : 'Müşteri alacağına yazıldı'; }
+
+  function iadeListeCiz() {
+    const liste = durum.mkod ? durum.iadeler.slice().sort((a, b) => (a.durum === 'Bekliyor' ? 0 : 1) - (b.durum === 'Bekliyor' ? 0 : 1) || (b.tarih + b.no).localeCompare(a.tarih + a.no)) : durum.iadeler;
+    $('listeBaslik').textContent = 'İadeler · değişimler';
+    const k = $('liste'); k.textContent = '';
+    if (!liste.length) { k.appendChild(el('div', 'bos', 'İade yok.')); return; }
+    liste.forEach(x => {
+      const b = el('button', 'satir'); b.type = 'button';
+      const ic = el('span', 'ic'); ic.appendChild(el('b', null, x.musteri));
+      ic.appendChild(el('span', 'alt-yazi', x.no + ' · ' + x.tur + ' · ' + x.satisNo + ' · ' + kisaTarih(x.tarih)));
+      const sag = el('span', 'sag'); sag.appendChild(el('span', 'tutar', tl(x.tutar)));
+      const [c, m] = iadeEtiket(x); sag.appendChild(el('span', 'etk ' + c, m));
+      b.appendChild(ic); b.appendChild(sag);
+      b.addEventListener('click', () => satisAcNo(x.satisNo));
+      k.appendChild(b);
+    });
+  }
+  function satisAcNo(no) {
+    const s = durum.satislar.find(y => y.no === no);
+    if (s) return detayAc(s);
+    tazeleGoster(1);
+    sor({ islem: 'satisAra', q: no }).then(r => { const y = (r.satislar || []).find(z => z.no === no); if (y) detayAc(y); else tost(no + ' bulunamadı', true); })
+      .catch(e => tost(e.message, true)).finally(() => tazeleGoster(-1));
+  }
+
+  function iadeBlokCiz(g, s) {
+    const liste = durum.iadeler.filter(x => x.satisNo === s.no);
+    if (!liste.length) return;
+    const d = el('div', 'blok'); d.appendChild(el('h3', null, 'İade / değişim'));
+    liste.forEach(x => {
+      const r = el('div', 'iade-kayit' + (x.durum === 'İptal' ? ' iptal' : ''));
+      const ust = el('div', 'ust'); ust.appendChild(el('b', null, x.no + ' · ' + x.tur + ' · ' + kisaTarih(x.tarih)));
+      const [c, m] = iadeEtiket(x); ust.appendChild(el('span', 'etk ' + c, m)); r.appendChild(ust);
+      (x.kalemler || []).forEach(k => r.appendChild(el('div', 'bilgi', [k.stok, k.cins, k.olcu].filter(Boolean).join(' · ') + ' — ' + k.adet + ' × ' + tl(k.fiyat))));
+      r.appendChild(el('div', null, tl(x.tutar) + ' · ' + iadeOzet(x)));
+      r.appendChild(el('div', 'bilgi', [x.sebep, 'Halı: ' + x.hali, x.giren ? x.giren + (x.kayitZamani ? ' · ' + x.kayitZamani : '') : ''].filter(Boolean).join(' · ')));
+      if (x.not) r.appendChild(el('div', 'bilgi', x.not));
+      if (x.belgeNo) r.appendChild(el('div', 'bilgi', 'Belge no: ' + x.belgeNo));
+      if (durum.mkod) {
+        const muh = el('div', 'muh');
+        if (x.durum === 'Bekliyor') {
+          const bn = el('input'); bn.type = 'text'; bn.placeholder = 'İade faturası / gider pusulası no (isteğe bağlı)'; bn.autocomplete = 'off'; bn.setAttribute('aria-label', 'Belge no');
+          const ok = el('button', 'ana-dugme', 'İşlendi olarak işaretle'); ok.type = 'button';
+          ok.addEventListener('click', () => iadeIslem(x, 'İşlendi', bn.value.trim(), ok, s));
+          const ip = el('button', 'ikinci tehlike', 'Yanlış kayıt: iadeyi iptal et'); ip.type = 'button';
+          ip.addEventListener('click', () => {
+            if (ip.dataset.onay !== '1') { ip.dataset.onay = '1'; ip.textContent = 'Emin misiniz? Tekrar dokunun'; setTimeout(() => { ip.dataset.onay = ''; ip.textContent = 'Yanlış kayıt: iadeyi iptal et'; }, 4000); return; }
+            iadeIslem(x, 'İptal', '', ip, s);
+          });
+          muh.appendChild(bn); muh.appendChild(ok); muh.appendChild(ip);
+        } else {
+          const gb = el('button', 'ikinci', x.durum === 'İptal' ? 'İptali geri al' : 'Geri al (bekliyor yap)'); gb.type = 'button';
+          gb.addEventListener('click', () => iadeIslem(x, 'Bekliyor', '', gb, s));
+          muh.appendChild(gb);
+        }
+        r.appendChild(muh);
+      }
+      d.appendChild(r);
+    });
+    const net = s.toplam - satisIadeleri(s.no).reduce((a, x) => a + x.tutar, 0);
+    if (satisIadeleri(s.no).length) d.appendChild(el('div', 'ozet')).appendChild(el('div', 'buyuk')).append(el('span', null, 'İade sonrası net'), el('span', null, tl(net)));
+    g.appendChild(d);
+  }
+  function iadeIslem(x, yeni, belgeNo, btn, s) {
+    btn.disabled = true; const eski = btn.textContent; btn.textContent = 'Kaydediliyor…';
+    sor({ islem: 'iadeIslem', mkod: durum.mkod, no: x.no, durum: yeni, belgeNo: belgeNo })
+      .then(r => { iadeGuncelle(r.iade); detayCiz(s); tost(x.no + (yeni === 'İşlendi' ? ' işlendi' : yeni === 'İptal' ? ' iptal edildi' : ' bekliyor')); })
+      .catch(e => { btn.disabled = false; btn.textContent = eski; tost(e.message, true); });
+  }
+  function iadeGuncelle(x) {
+    const i = durum.iadeler.findIndex(y => y.no === x.no);
+    if (i >= 0) durum.iadeler[i] = x; else durum.iadeler.unshift(x);
+    durum.alacakOnbellek = {};
+    yaz(ONBELLEK, JSON.stringify({ satislar: durum.satislar, iadeler: durum.iadeler }));
+    ciz();
+  }
+
+  function iadeAc(s) {
+    durum.iade = { s: s, tarih: ymd(new Date()), tur: '', nereye: '', sekil: '', sebep: '', hali: '', not: '', secim: {}, tutar: '', elle: false };
+    $('iadeBaslik').textContent = s.no + ' · iade / değişim';
+    iadeCiz(); $('iadeKatman').hidden = false; $('iadeKatman').scrollTop = 0;
+  }
+  $('iadeKapat').addEventListener('click', () => { $('iadeKatman').hidden = true; durum.iade = null; });
+  function iadeHesap() {
+    const x = durum.iade; let t = 0;
+    Object.keys(x.secim).forEach(i => { const k = x.s.kalemler[i]; if (k) t += x.secim[i] * k.fiyat; });
+    return Math.round(t * 100) / 100;
+  }
+  function cipGrubu(secenekler, secili, sec, kucuk) {
+    const c = el('div', 'cipler');
+    secenekler.forEach(o => { const b = el('button', kucuk ? 'kucuk-cip' : 'cip', o); b.type = 'button'; b.setAttribute('aria-pressed', secili === o ? 'true' : 'false'); b.addEventListener('click', () => sec(o)); c.appendChild(b); });
+    return c;
+  }
+  function iadeCiz() {
+    const x = durum.iade, s = x.s, g = $('iadeGovde'); g.textContent = '';
+    const h = el('div', 'hata-kutu'); h.id = 'iadeHata'; h.hidden = true; g.appendChild(h);
+    const yeniden = () => { const y = $('iadeKatman').scrollTop; iadeCiz(); $('iadeKatman').scrollTop = y; };
+
+    const b0 = el('div', 'blok');
+    const a0 = el('div', 'alan'); const l0 = el('label', 'bas', 'İade tarihi'); l0.htmlFor = 'iTarih'; a0.appendChild(l0);
+    const t0 = el('input'); t0.type = 'date'; t0.id = 'iTarih'; t0.value = x.tarih; t0.addEventListener('change', () => { x.tarih = t0.value; }); a0.appendChild(t0);
+    b0.appendChild(a0);
+    b0.appendChild(el('span', 'bas', 'İade mi, değişim mi?'));
+    b0.appendChild(cipGrubu(['İade', 'Değişim'], x.tur, v => { x.tur = v; if (v === 'Değişim') { x.nereye = 'Müşteri alacağı'; x.sekil = ''; } else x.nereye = ''; yeniden(); }));
+    b0.appendChild(el('div', 'bilgi', x.tur === 'Değişim'
+      ? 'İade edilen ürünün bedeli müşterinin alacağına yazılır. Kaydedince yeni satış formu açılır; alacak ödemede “Alacak mahsubu” olarak hazır gelir.'
+      : 'Müşteri ürünü geri veriyor ya da fiyat farkı iade ediliyor.'));
+    g.appendChild(b0);
+
+    const b1 = el('div', 'blok'); b1.appendChild(el('h3', null, 'İade edilen ürünler'));
+    const onceki = iadeEdilen(s.no);
+    s.kalemler.forEach((k, i) => {
+      const kalan = k.adet - (onceki[i] || 0);
+      const u = el('div', 'iade-urun'); const bi = el('div', 'bilgi2');
+      bi.appendChild(el('b', null, (i + 1) + '. ' + ([k.stok, k.olcu].filter(Boolean).join(' · ') || 'Ürün')));
+      bi.appendChild(el('div', 'bilgi', [k.cins, k.adet + ' × ' + tl(k.fiyat), onceki[i] ? onceki[i] + ' adedi daha önce iade edildi' : ''].filter(Boolean).join(' · ')));
+      u.appendChild(bi);
+      if (kalan <= 0) u.appendChild(el('span', 'bilgi', 'iade edildi'));
+      else {
+        const se = el('select'); se.style.width = '110px'; se.setAttribute('aria-label', (i + 1) + '. ürün iade adedi');
+        for (let n = 0; n <= kalan; n++) { const o = el('option', null, n === 0 ? '—' : n + ' adet'); o.value = String(n); se.appendChild(o); }
+        se.value = String(x.secim[i] || 0);
+        se.addEventListener('change', () => { const n = Number(se.value); if (n) x.secim[i] = n; else delete x.secim[i]; if (!x.elle) x.tutar = ''; yeniden(); });
+        u.appendChild(se);
+      }
+      b1.appendChild(u);
+    });
+    g.appendChild(b1);
+
+    const b2 = el('div', 'blok'); b2.appendChild(el('h3', null, 'Tutar'));
+    const hesap0 = iadeHesap();
+    const a2 = el('div', 'alan'); const l2 = el('label', 'bas', 'İade tutarı (₺)'); l2.htmlFor = 'iTutar'; a2.appendChild(l2);
+    const t2 = el('input'); t2.type = 'text'; t2.id = 'iTutar'; t2.inputMode = 'decimal'; t2.className = 'sayi'; t2.autocomplete = 'off';
+    t2.value = x.elle ? x.tutar : (hesap0 ? sayiYaz(hesap0) : '');
+    t2.addEventListener('input', () => { x.tutar = t2.value; x.elle = true; });
+    a2.appendChild(t2);
+    a2.appendChild(el('div', 'bilgi', hesap0 ? 'Seçilen ürünlerin satış tutarı ' + tl(hesap0) + '. İndirimli satıldıysa ya da yalnız fiyat farkı iade ediliyorsa tutarı değiştirin.' : 'Önce iade edilen ürünü seçin.'));
+    b2.appendChild(a2);
+    if (x.tur === 'İade') {
+      b2.appendChild(el('span', 'bas', 'Tutar nereye?'));
+      b2.appendChild(cipGrubu(['Para iadesi', 'Müşteri alacağı'], x.nereye, v => { x.nereye = v; if (v !== 'Para iadesi') x.sekil = ''; yeniden(); }));
+      if (x.nereye === 'Müşteri alacağı') b2.appendChild(el('div', 'bilgi', 'Para verilmez; müşteri sonraki alışverişte “Alacak mahsubu” olarak kullanır.'));
+      if (x.nereye === 'Para iadesi') {
+        const a3 = el('div', 'alan'); a3.style.marginTop = '12px'; a3.appendChild(el('span', 'bas', 'Nasıl iade ediliyor?'));
+        a3.appendChild(cipGrubu(IADE_SEKILLER, x.sekil, v => { x.sekil = v; yeniden(); }, true)); b2.appendChild(a3);
+      }
+    }
+    g.appendChild(b2);
+
+    const b3 = el('div', 'blok');
+    b3.appendChild(el('span', 'bas', 'Sebep'));
+    b3.appendChild(cipGrubu(IADE_SEBEPLERI, x.sebep, v => { x.sebep = v; yeniden(); }, true));
+    const a4 = el('div', 'alan'); a4.style.marginTop = '14px'; a4.appendChild(el('span', 'bas', 'Halı ne oldu?'));
+    a4.appendChild(cipGrubu(IADE_HALI, x.hali, v => { x.hali = v; yeniden(); }, true)); b3.appendChild(a4);
+    const a5 = el('div', 'alan'); const l5 = el('label', 'bas', 'Not'); l5.htmlFor = 'iNot';
+    l5.appendChild(el('small', null, x.sebep === 'Diğer' ? ' (sebebi yazın)' : ' (isteğe bağlı)')); a5.appendChild(l5);
+    const t5 = el('textarea'); t5.id = 'iNot'; t5.value = x.not; t5.addEventListener('input', () => { x.not = t5.value; }); a5.appendChild(t5);
+    b3.appendChild(a5);
+    g.appendChild(b3);
+
+    const t = x.elle ? sayiOku(x.tutar) : hesap0;
+    $('iadeKaydet').textContent = (x.tur === 'Değişim' ? 'Kaydet ve yeni satışa geç' : 'Kaydet') + (t > 0 ? ' · ' + tl(t) : '');
+  }
+  function iadeHata(m) { const h = $('iadeHata'); h.hidden = false; h.textContent = m; $('iadeKatman').scrollTop = 0; }
+  $('iadeKaydet').addEventListener('click', () => {
+    const x = durum.iade; if (!x) return;
+    const s = x.s, hesap0 = iadeHesap(), tutar = x.elle ? sayiOku(x.tutar) : hesap0;
+    const eksik = [];
+    if (!x.tarih) eksik.push('iade tarihi');
+    if (!x.tur) eksik.push('iade mi değişim mi');
+    if (!Object.keys(x.secim).length) eksik.push('iade edilen ürün');
+    if (x.tur === 'İade' && !x.nereye) eksik.push('tutar nereye');
+    if (x.nereye === 'Para iadesi' && !x.sekil) eksik.push('para iadesi şekli');
+    if (!x.sebep) eksik.push('sebep');
+    if (!x.hali) eksik.push('halı ne oldu');
+    if (x.sebep === 'Diğer' && !x.not.trim()) eksik.push('not');
+    if (eksik.length) return iadeHata('Eksik: ' + eksik.join(', ') + '.');
+    if (!(tutar > 0)) return iadeHata('İade tutarını yazın.');
+    if (tutar > hesap0 + 0.004) return iadeHata('İade tutarı, seçilen ürünlerin satış tutarını (' + tl(hesap0) + ') aşamaz.');
+    if (x.tarih < s.tarih) return iadeHata('İade tarihi satış tarihinden önce olamaz.');
+    const v = { satisNo: s.no, tarih: x.tarih, tur: x.tur, nereye: x.nereye, sekil: x.sekil, sebep: x.sebep, hali: x.hali, not: x.not.trim(),
+      tutar: tutar, kim: durum.kim || s.temsilci, kalemler: Object.keys(x.secim).map(i => ({ i: Number(i), adet: x.secim[i] })) };
+    const btn = $('iadeKaydet'); btn.disabled = true; btn.textContent = 'Kaydediliyor…';
+    sor({ islem: 'iadeKaydet', veri: v, istekId: window.hzIstekId ? hzIstekId(v) : Date.now().toString(36) })
+      .then(r => {
+        $('iadeKatman').hidden = true; durum.iade = null;
+        iadeGuncelle(r.iade);
+        durum.alacakOnbellek[alacakAnahtar(s.telefon, s.musteri)] = r.bakiye;
+        detayCiz(s);
+        tost(r.iade.no + ' kaydedildi' + (r.iade.nereye === 'Müşteri alacağı' ? ' · müşterinin alacağı ' + tl(r.bakiye) : ''));
+        if (v.tur === 'Değişim') degisimSatisAc(s, r.iade, r.bakiye);
+      })
+      .catch(e => iadeHata(e.message))
+      .finally(() => { btn.disabled = false; if (durum.iade) iadeCiz(); });
+  });
+  /** Değişim: aynı müşteriye yeni satış formu; alacak ödemeye mahsup olarak gelir. */
+  function degisimSatisAc(s, iade, bakiye) {
+    durum.duzenlenen = null; $('formHata').hidden = true;
+    const t = Object.assign({}, s);
+    ['no', 'tarih', 'durum', 'faturaNo'].forEach(k => delete t[k]);
+    t.temsilci = s.temsilci; t.cari = 'Mevcut';
+    t.not = s.no + ' satışının değişimi (' + iade.no + ').';
+    t.kalemler = [];
+    t.odemeler = [{ sekil: 'Alacak mahsubu', tutar: Math.min(bakiye, iade.tutar), taksit: 1 }];
+    formDoldur(t);
+    $('formBaslik').textContent = 'Değişim · yeni satış'; $('taslakSil').hidden = true;
+    $('detayKatman').hidden = true; durum.acik = null;
+    $('formKatman').hidden = false; $('formKatman').scrollTop = 0;
+    taslakSakla();
+  }
+
+  /* ---- Alacak mahsubu (satış formunda) ---- */
+  function alacakAnahtar(tel, ad) {
+    if (tel === undefined) { tel = $('fTelefon').value; ad = $('fMusteri').value; }
+    const t = String(tel || '').replace(/\D/g, '');
+    return t.length >= 10 ? 'T' + t.slice(-10) : 'A' + String(ad || '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  }
+  function mahsupBilgi(x) {
+    const d = el('div', 'bilgi mahsup-bilgi');
+    const tel = $('fTelefon').value.trim(), ad = $('fMusteri').value.trim();
+    if (!tel && !ad) { d.textContent = 'Önce müşterinin adını ve telefonunu yazın; alacağı burada görünür.'; return d; }
+    const ak = alacakAnahtar(), bilinen = durum.alacakOnbellek[ak];
+    const goster = b => {
+      d.textContent = '';
+      if (!(b > 0.004)) { d.textContent = 'Bu müşterinin kayıtlı alacağı yok.'; d.style.color = 'var(--hata)'; return; }
+      d.style.color = '';
+      d.appendChild(el('b', null, 'Müşterinin alacağı: ' + tl(b) + ' '));
+      const diger = durum.odemeler.filter(o => o !== x).reduce((a, o) => a + (sayiOku(o.tutar) > 0 ? sayiOku(o.tutar) : 0), 0);
+      const hedef = Math.max(0, Math.min(b, hesap().toplam - diger));
+      if (hedef > 0.004) {
+        const k = el('button', 'kucuk-cip', tl(hedef) + ' kullan'); k.type = 'button';
+        k.addEventListener('click', () => { x.tutar = sayiYaz(hedef); odemeCiz(); taslakSakla(); });
+        d.appendChild(k);
+      }
+    };
+    if (typeof bilinen === 'number') goster(bilinen);
+    else {
+      d.textContent = 'Alacak sorgulanıyor…';
+      sor({ islem: 'alacakBak', telefon: tel, musteri: ad, haricSatis: durum.duzenlenen ? durum.duzenlenen.no : '' })
+        .then(r => { durum.alacakOnbellek[ak] = r.bakiye; goster(r.bakiye); })
+        .catch(e => { d.textContent = 'Alacak sorgulanamadı: ' + e.message; });
+    }
+    return d;
+  }
+
+  /* ---- Müşteri alacakları (muhasebe) ---- */
+  function alacakAc() {
+    durum.alacakForm = durum.alacakForm || { tarih: ymd(new Date()), musteri: '', telefon: '', tur: '', tutar: '', not: '' };
+    $('alacakKatman').hidden = false; $('alacakKatman').scrollTop = 0;
+    $('alacakGovde').textContent = ''; $('alacakGovde').appendChild(el('div', 'bos', 'Yükleniyor…'));
+    sor({ islem: 'alacakListe', mkod: durum.mkod }).then(r => { durum.alacaklar = r.musteriler || []; alacakCiz(); })
+      .catch(e => { $('alacakGovde').textContent = ''; $('alacakGovde').appendChild(el('div', 'hata-kutu', e.message)); });
+  }
+  $('alacakDugme').addEventListener('click', alacakAc);
+  $('alacakKapat').addEventListener('click', () => { $('alacakKatman').hidden = true; });
+  function alacakCiz() {
+    const g = $('alacakGovde'); g.textContent = '';
+    const liste = durum.alacaklar || [], f = durum.alacakForm;
+    const acik = liste.filter(m => Math.abs(m.bakiye) > 0.004);
+    const oz = el('div', 'muh-ozet'); oz.appendChild(el('span', null, 'Toplam müşteri alacağı'));
+    oz.appendChild(el('b', null, tl(acik.reduce((a, m) => a + m.bakiye, 0)))); oz.appendChild(el('small', null, acik.length + ' müşteri'));
+    g.appendChild(oz);
+
+    const b0 = el('div', 'blok'); b0.appendChild(el('h3', null, 'Yeni hareket'));
+    const h = el('div', 'hata-kutu'); h.hidden = true; b0.appendChild(h);
+    const alan = (etiket, deger, ozellik, degisti) => {
+      const a = el('div', 'alan'); a.appendChild(el('span', 'bas', etiket));
+      const i = el('input'); i.type = 'text'; Object.assign(i, ozellik || {}); i.value = deger; i.addEventListener('input', () => degisti(i.value)); a.appendChild(i); return a;
+    };
+    b0.appendChild(alan('Müşteri', f.musteri, { autocomplete: 'off' }, v => { f.musteri = v; }));
+    b0.appendChild(alan('Telefon', f.telefon, { inputMode: 'tel', autocomplete: 'off' }, v => { f.telefon = v; }));
+    b0.appendChild(el('span', 'bas', 'Tür'));
+    b0.appendChild(cipGrubu(['Açılış alacağı', 'Alacak iadesi', 'Düzeltme'], f.tur, v => { f.tur = v; alacakCiz(); }, true));
+    b0.appendChild(el('div', 'bilgi', f.tur === 'Açılış alacağı' ? 'Defter öncesinden kalan alacak: bakiye artar.'
+      : f.tur === 'Alacak iadesi' ? 'Müşteriye alacağı para olarak ödendi: bakiye azalır.'
+      : f.tur === 'Düzeltme' ? 'Yanlış girişi düzeltir: artırmak için 5.000, azaltmak için -5.000 yazın; sebebi nota yazın.' : ''));
+    const yan = el('div', 'alan yan'); yan.style.marginTop = '12px';
+    yan.appendChild(alan('Tutar (₺)', f.tutar, { inputMode: f.tur === 'Düzeltme' ? 'text' : 'decimal', className: 'sayi', autocomplete: 'off' }, v => { f.tutar = v; }));
+    const ta = el('div', 'alan'); ta.appendChild(el('span', 'bas', 'Tarih')); const ti = el('input'); ti.type = 'date'; ti.value = f.tarih; ti.addEventListener('change', () => { f.tarih = ti.value; }); ta.appendChild(ti); yan.appendChild(ta);
+    b0.appendChild(yan);
+    b0.appendChild(alan('Not', f.not, { autocomplete: 'off' }, v => { f.not = v; }));
+    const kb = el('button', 'ana-dugme', 'Hareketi kaydet'); kb.type = 'button';
+    kb.addEventListener('click', () => {
+      const ham = String(f.tutar || '').trim(), eksi = /^-/.test(ham), n = sayiOku(ham.replace(/^-/, ''));
+      const e = [];
+      if (!f.musteri.trim()) e.push('müşteri'); if (!f.tur) e.push('tür'); if (!(n > 0)) e.push('tutar');
+      if (f.tur === 'Düzeltme' && !f.not.trim()) e.push('not (düzeltme sebebi)');
+      if (e.length) { h.hidden = false; h.textContent = 'Eksik: ' + e.join(', ') + '.'; return; }
+      const v = { tarih: f.tarih, musteri: f.musteri.trim(), telefon: f.telefon.trim(), tur: f.tur, tutar: eksi ? -n : n, not: f.not.trim() };
+      kb.disabled = true; kb.textContent = 'Kaydediliyor…';
+      sor({ islem: 'alacakKaydet', mkod: durum.mkod, veri: v, istekId: window.hzIstekId ? hzIstekId(v) : Date.now().toString(36) })
+        .then(r => { durum.alacaklar = r.musteriler || []; durum.alacakOnbellek = {}; durum.alacakForm = null; durum.alacakForm = { tarih: ymd(new Date()), musteri: '', telefon: '', tur: '', tutar: '', not: '' }; alacakCiz(); tost(r.no + ' kaydedildi'); })
+        .catch(er => { kb.disabled = false; kb.textContent = 'Hareketi kaydet'; h.hidden = false; h.textContent = er.message; });
+    });
+    b0.appendChild(kb);
+    g.appendChild(b0);
+
+    const b1 = el('div', 'blok'); b1.appendChild(el('h3', null, 'Müşteriler'));
+    if (!liste.length) b1.appendChild(el('div', 'bilgi', 'Henüz alacak hareketi yok.'));
+    liste.forEach(m => {
+      const r = el('div', 'alacak-satir');
+      const ust = el('div', 'ust'); ust.appendChild(el('b', null, m.musteri + (m.telefon ? ' · ' + m.telefon : '')));
+      ust.appendChild(el('span', 'tutar' + (m.bakiye > 0.004 ? ' arti' : ''), tl(m.bakiye)));
+      const det = el('div'); det.hidden = true;
+      m.hareketler.forEach(x => {
+        const hr = el('div', 'hareket');
+        hr.appendChild(el('span', null, kisaTarih(x.tarih) + ' · ' + x.tur + (x.kaynak ? ' · ' + x.kaynak : '') + (x.not ? ' · ' + x.not : '')));
+        hr.appendChild(el('span', x.tutar < 0 ? 'eksi2' : 'arti', (x.tutar > 0 ? '+' : '') + tl(x.tutar)));
+        det.appendChild(hr);
+      });
+      const yeni = el('button', 'kucuk-cip', 'Bu müşteriye hareket gir'); yeni.type = 'button'; yeni.style.marginTop = '6px';
+      yeni.addEventListener('click', () => { Object.assign(durum.alacakForm, { musteri: m.musteri, telefon: m.telefon }); alacakCiz(); $('alacakKatman').scrollTop = 0; });
+      det.appendChild(yeni);
+      ust.addEventListener('click', () => { det.hidden = !det.hidden; });
+      r.appendChild(ust); r.appendChild(det); b1.appendChild(r);
+    });
+    g.appendChild(b1);
+  }
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && durum.kod && $('formKatman').hidden) yukle(); });
 
