@@ -152,6 +152,9 @@
   .odeme-ozet{margin:14px 0 16px;border-top:1px solid var(--cizgi);padding-top:12px;font-variant-numeric:tabular-nums}
   .odeme-ozet div{display:flex;justify-content:space-between;padding:3px 0}
   .odeme-ozet .eksi,.kart .eksi{color:var(--hata);font-weight:700}
+  .kart-islem{display:flex;gap:8px;margin-top:12px}
+  .kart-islem button{flex:1;border:1px solid var(--cizgi);background:#fff;border-radius:12px;padding:10px 8px;font-size:15px;font-weight:600;cursor:pointer}
+  .kart-islem button:focus-visible{outline:2px solid var(--vurgu);outline-offset:2px}
   .kart .tahsil{font-size:14px;margin-top:4px}
 
   .giris-kutu{max-width:420px;margin:12vh auto 0;padding:0 18px}
@@ -277,7 +280,7 @@
       <div class="toplam"><span id="toplamYazi"></span><b id="toplamTutar">0 ₺</b></div>
     </div>
 
-    <div class="blok">
+    <div class="blok" id="tahsilatBlok">
       <h3>Tahsilat</h3>
       <div id="odemeler"></div>
       <button type="button" class="ekle-dugme" id="odemeEkle">+ Ödeme ekle</button>
@@ -466,7 +469,7 @@
   }
 
   function kartYap(k) {
-    const c = document.createElement('button'); c.type = 'button';
+    const c = document.createElement('div');
     c.className = 'kart' + (k.durum === 'Teslim edildi' ? ' bitti' : '') + (k.durum === 'İptal' ? ' iptal' : '');
     c.innerHTML = '<div class="ust-satir"><span class="musteri"></span><span class="rozet"></span><span class="no"></span></div>' +
       '<div class="ozet"></div><div class="tahsil"></div><div class="halilar"></div><div class="alt"></div>';
@@ -487,6 +490,13 @@
     c.querySelector('.halilar').textContent = k.halilar.map(h => [(h.adet || 1) > 1 ? h.adet + ' ×' : '', h.aciklama, h.en && h.boy ? h.en + '×' + h.boy : ''].filter(Boolean).join(' ') + ' (' + h.islemler.join(', ') + ')').join(' · ');
     c.querySelector('.alt').textContent = 'Teslim alma: ' + gunYazi(k.tarih) + (k.alan ? ' · ' + k.alan : '') + (k.teslim ? ' · Teslim: ' + gunYazi(k.teslim) : '');
     c.addEventListener('click', () => formAc(k));
+    const is = document.createElement('div'); is.className = 'kart-islem';
+    [['Düzenle', false], ['Ödeme / fatura', true]].forEach(([yazi, tahsilat]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = yazi; b.setAttribute('aria-label', k.no + ' ' + k.musteri + ': ' + yazi);
+      b.addEventListener('click', e => { e.stopPropagation(); formAc(k); if (tahsilat) tahsilataGit(); });
+      is.appendChild(b);
+    });
+    c.appendChild(is);
     return c;
   }
 
@@ -643,6 +653,7 @@
     $('formKatman').hidden = false; $('formKatman').scrollTop = 0;
     document.body.style.overflow = 'hidden';
   }
+  function tahsilataGit() { $('formKatman').scrollTop = $('tahsilatBlok').offsetTop - document.querySelector('#formKatman .ust').offsetHeight - 10; }
   function formKapat() { $('formKatman').hidden = true; document.body.style.overflow = ''; }
   $('formKapat').addEventListener('click', formKapat);
   $('yeniDugme').addEventListener('click', () => {
