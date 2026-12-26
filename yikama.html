@@ -141,6 +141,19 @@
   .toplam span{color:var(--soluk);font-size:14px}
   .toplam b{font-size:20px;font-variant-numeric:tabular-nums}
 
+  /* Tahsilat ve fatura (satış formuyla aynı görünüm) */
+  .kalem{border:1px solid var(--cizgi);border-radius:14px;padding:12px;margin:0 0 10px;background:#fcfaf7}
+  .kalem-ust{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+  .kalem-ust b{flex:1}
+  .kalem .alan{margin-bottom:10px}
+  .kucuk-cip{border:1px solid var(--cizgi);background:#fff;border-radius:999px;padding:8px 12px;font-size:14px;cursor:pointer}
+  .kucuk-cip[aria-pressed=true]{background:var(--yazi);border-color:var(--yazi);color:#fff}
+  .sil-x{border:1px solid var(--cizgi);background:#fff;border-radius:50%;width:34px;height:34px;cursor:pointer;color:var(--hata);font-size:18px;line-height:1;flex:none}
+  .odeme-ozet{margin:14px 0 16px;border-top:1px solid var(--cizgi);padding-top:12px;font-variant-numeric:tabular-nums}
+  .odeme-ozet div{display:flex;justify-content:space-between;padding:3px 0}
+  .odeme-ozet .eksi,.kart .eksi{color:var(--hata);font-weight:700}
+  .kart .tahsil{font-size:14px;margin-top:4px}
+
   .giris-kutu{max-width:420px;margin:12vh auto 0;padding:0 18px}
   .giris-kutu .marka{font-size:11px;letter-spacing:.25em;text-transform:uppercase;color:var(--soluk)}
   .giris-kutu h1{margin:4px 0 6px;font-size:26px}
@@ -265,8 +278,22 @@
     </div>
 
     <div class="blok">
+      <h3>Tahsilat</h3>
+      <div id="odemeler"></div>
+      <button type="button" class="ekle-dugme" id="odemeEkle">+ Ödeme ekle</button>
+      <div class="odeme-ozet" id="odemeOzet"></div>
+      <div class="alan"><span class="bas" id="faturaBaslik">Fatura</span>
+        <div class="cipler cari" id="faturaCipler" role="group" aria-labelledby="faturaBaslik">
+          <button type="button" class="cip" data-fatura="Kesildi">Kesildi</button>
+          <button type="button" class="cip" data-fatura="Kesilmedi">Kesilmedi</button>
+        </div>
+      </div>
+      <div class="alan" id="faturaNoAlan" hidden><label class="bas" for="fFaturaNo">Fatura no <small>(isteğe bağlı)</small></label><input type="text" id="fFaturaNo" autocomplete="off"></div>
+    </div>
+
+    <div class="blok">
       <div class="alan"><label class="bas" for="fTeslim">Teslim tarihi <small>(isteğe bağlı: söz verilen ya da teslim edilen gün)</small></label><input type="date" id="fTeslim"></div>
-      <div class="alan"><label class="bas" for="fNot">Not <small>(isteğe bağlı)</small></label><textarea id="fNot" placeholder="Müşterinin istekleri, ödeme, dikkat edilecekler…"></textarea></div>
+      <div class="alan"><label class="bas" for="fNot">Not <small>(isteğe bağlı)</small></label><textarea id="fNot" placeholder="Müşterinin istekleri, dikkat edilecekler…"></textarea></div>
     </div>
   </div>
   <div class="alt-cubuk"><div class="kap"><button class="ana-dugme" id="kaydetDugme" type="button">Kaydet</button></div></div>
@@ -289,6 +316,8 @@
   const AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
   const ISLEMLER = ['Yıkama', 'Leke çıkarma', 'Tamir', 'Saçak', 'Kenar / Overlok', 'Restorasyon', 'Güve ilaçlama'];
   const ACIK = ['Teslim alındı', 'Yıkamada', 'Hazır'];
+  const SEKILLER = ['Nakit', 'Kredi kartı', 'Havale / EFT', 'iyzico link'], TAKSITLI = ['Kredi kartı', 'iyzico link'];
+  const BANKALAR = ['Akbank', 'Garanti', 'Halkbank', 'İş Bankası', 'QNB Finansbank', 'VakıfBank', 'Yapı Kredi', 'Ziraat', 'iyzico mağaza posu'];
   const EN_FAZLA_HALI = 30, EN_FAZLA_FOTO = 6;
   const ONBELLEK = 'hz_yikama_onbellek', TASLAK = 'hz_yikama_taslak';
 
@@ -440,7 +469,7 @@
     const c = document.createElement('button'); c.type = 'button';
     c.className = 'kart' + (k.durum === 'Teslim edildi' ? ' bitti' : '') + (k.durum === 'İptal' ? ' iptal' : '');
     c.innerHTML = '<div class="ust-satir"><span class="musteri"></span><span class="rozet"></span><span class="no"></span></div>' +
-      '<div class="ozet"></div><div class="halilar"></div><div class="alt"></div>';
+      '<div class="ozet"></div><div class="tahsil"></div><div class="halilar"></div><div class="alt"></div>';
     c.querySelector('.musteri').textContent = k.musteri;
     const r = c.querySelector('.rozet'); r.textContent = k.durum; r.className = 'rozet ' + durumSinif(k.durum);
     c.querySelector('.no').textContent = k.no;
@@ -448,6 +477,13 @@
     const oz = c.querySelector('.ozet');
     oz.append(k.halilar.reduce((s, h) => s + (h.adet || 1), 0) + ' halı · ');
     const t = document.createElement('b'); t.textContent = tl(k.toplam); oz.appendChild(t);
+    const th = c.querySelector('.tahsil'), od = k.odemeler || [];
+    if (od.length) {
+      th.append(Array.from(new Set(od.map(o => o.sekil))).join(' + ') + ' · ');
+      if (k.kalan > 0.004) { const e = document.createElement('span'); e.className = 'eksi'; e.textContent = 'kalan ' + tl(k.kalan); th.appendChild(e); }
+      else th.append('ödendi');
+    } else th.append('Ödeme girilmedi');
+    if (k.fatura) th.append(k.fatura === 'Kesildi' ? ' · Fatura kesildi' : ' · Fatura kesilmedi');
     c.querySelector('.halilar').textContent = k.halilar.map(h => [(h.adet || 1) > 1 ? h.adet + ' ×' : '', h.aciklama, h.en && h.boy ? h.en + '×' + h.boy : ''].filter(Boolean).join(' ') + ' (' + h.islemler.join(', ') + ')').join(' · ');
     c.querySelector('.alt').textContent = 'Teslim alma: ' + gunYazi(k.tarih) + (k.alan ? ' · ' + k.alan : '') + (k.teslim ? ' · Teslim: ' + gunYazi(k.teslim) : '');
     c.addEventListener('click', () => formAc(k));
@@ -478,6 +514,67 @@
   let halilar = [], haliSayac = 0, seciliDurum = 'Teslim alındı', seciliAlan = '', seciliCari = '';
   function cariCiz() { document.querySelectorAll('#cariCipler .cip').forEach(b => b.setAttribute('aria-pressed', b.dataset.cari === seciliCari ? 'true' : 'false')); }
   document.querySelectorAll('#cariCipler .cip').forEach(b => b.addEventListener('click', () => { seciliCari = b.dataset.cari; cariCiz(); degisti(); }));
+  /* ---------- Tahsilat ve fatura ---------- */
+  let odemeler = [], seciliFatura = '', formKimlik = '';   // formKimlik: her açılışta yenilenir; Kesildi → Kesilmedi → Kesildi gibi geri dönüşler de kaydedilsin
+  function sayiYaz(n) { return tl(n).replace(' ₺', ''); }
+  function faturaCiz() {
+    document.querySelectorAll('#faturaCipler .cip').forEach(b => b.setAttribute('aria-pressed', b.dataset.fatura === seciliFatura ? 'true' : 'false'));
+    $('faturaNoAlan').hidden = seciliFatura !== 'Kesildi';
+  }
+  document.querySelectorAll('#faturaCipler .cip').forEach(b => b.addEventListener('click', () => { seciliFatura = b.dataset.fatura; faturaCiz(); $('formHata').hidden = true; degisti(); }));
+  function hesap() {
+    let toplam = 0, odenen = 0;
+    halilar.forEach(h => { const n = sayiOku(h.fiyat); if (n > 0) toplam += n * adetOku(h); });
+    odemeler.forEach(o => { const n = sayiOku(o.tutar); if (n > 0) odenen += n; });
+    return { toplam: Math.round(toplam * 100) / 100, odenen: Math.round(odenen * 100) / 100, kalan: Math.round((toplam - odenen) * 100) / 100 };
+  }
+  function odemeOzetCiz() {
+    const t = hesap(), k = $('odemeOzet'); k.textContent = '';
+    const sat = (a, b, cls) => { const r = document.createElement('div'); if (cls) r.className = cls; [a, b].forEach(x => { const s = document.createElement('span'); s.textContent = x; r.appendChild(s); }); k.appendChild(r); };
+    sat('Ödenen', tl(t.odenen));
+    if (t.kalan < -0.004) sat('Vade farkı / fazla tahsilat', tl(-t.kalan)); else sat('Kalan', tl(t.kalan), t.kalan > 0.004 ? 'eksi' : '');
+  }
+  function odemeCiz() {
+    const kutu = $('odemeler'); kutu.textContent = '';
+    const secenekler = (kart, liste, secili, sec, ad) => {
+      const c = document.createElement('div'); c.className = 'alan cipler'; c.setAttribute('role', 'group'); c.setAttribute('aria-label', ad);
+      liste.forEach(x => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'kucuk-cip'; b.textContent = x; b.setAttribute('aria-pressed', x === secili ? 'true' : 'false');
+        b.addEventListener('click', () => { sec(x); $('formHata').hidden = true; odemeCiz(); degisti(); }); c.appendChild(b);
+      });
+      kart.appendChild(c);
+    };
+    odemeler.forEach((x, i) => {
+      const kart = document.createElement('div'); kart.className = 'kalem';
+      kart.innerHTML = '<div class="kalem-ust"><b></b><button type="button" class="sil-x">×</button></div>';
+      kart.querySelector('b').textContent = (i + 1) + '. ödeme';
+      const sil = kart.querySelector('.sil-x'); sil.setAttribute('aria-label', (i + 1) + '. ödemeyi kaldır');
+      sil.addEventListener('click', () => { odemeler.splice(i, 1); odemeCiz(); degisti(); });
+      secenekler(kart, SEKILLER, x.sekil, v => { x.sekil = v; }, 'Ödeme şekli');
+      if (x.sekil === 'Kredi kartı') {
+        const l = document.createElement('span'); l.className = 'bas'; l.textContent = 'Banka'; kart.appendChild(l);
+        secenekler(kart, BANKALAR, x.banka, v => { x.banka = v; }, 'Banka');
+      }
+      const yan = document.createElement('div'); yan.className = 'alan yan';
+      yan.innerHTML = '<div><label class="bas" for="ot' + i + '">Tutar (₺)</label><input type="text" inputmode="decimal" autocomplete="off" id="ot' + i + '"></div>' +
+        (TAKSITLI.indexOf(x.sekil) >= 0 ? '<div><label class="bas" for="tk' + i + '">Taksit</label><select id="tk' + i + '"></select></div>' : '');
+      const tu = yan.querySelector('input'); tu.value = x.tutar;
+      tu.addEventListener('input', () => { x.tutar = tu.value; degisti(); });
+      const se = yan.querySelector('select');
+      if (se) {
+        for (let n = 1; n <= 12; n++) { const o = document.createElement('option'); o.value = String(n); o.textContent = n === 1 ? 'Tek çekim' : n + ' taksit'; se.appendChild(o); }
+        se.value = String(x.taksit || 1);
+        se.addEventListener('change', () => { x.taksit = se.value; degisti(); });
+      }
+      kart.appendChild(yan); kutu.appendChild(kart);
+    });
+    odemeOzetCiz();
+  }
+  $('odemeEkle').addEventListener('click', () => {
+    const t = hesap();
+    odemeler.push({ sekil: '', tutar: t.kalan > 0.004 ? sayiYaz(t.kalan) : '', taksit: '1', banka: '' });
+    odemeCiz(); degisti();
+  });
   const fotoBellek = {};                         // Drive kimliği → görüntü (yalnız bu oturumda)
 
   function bosHali() { return { anahtar: ++haliSayac, aciklama: '', en: '', boy: '', adet: '1', islemler: ['Yıkama'], fiyat: '', alis: [], donus: [] }; }
@@ -500,7 +597,7 @@
   function durumCiz() { document.querySelectorAll('#durumlar .cip').forEach(b => b.setAttribute('aria-pressed', b.dataset.durum === seciliDurum ? 'true' : 'false')); }
 
   function formAc(k, taslak) {
-    durum.duzenlenen = k || null;
+    durum.duzenlenen = k || null; formKimlik = rastgele();
     const v = k || taslak || {};
     $('formBaslik').textContent = k ? k.no + ' · ' + k.musteri : 'Halı teslim al';
     $('fTarih').value = v.tarih || ymd(new Date());
@@ -518,6 +615,9 @@
       islemler: (h.islemler || []).slice(), fiyat: h.fiyat ? String(h.fiyat).replace('.', ',') : '',
       alis: (h.alis || []).map(fotoNesne), donus: (h.donus || []).map(fotoNesne)
     } : bosHali());
+    odemeler = (v.odemeler || []).map(o => ({ sekil: o.sekil || '', tutar: o.tutar > 0 ? sayiYaz(o.tutar) : '', taksit: String(o.taksit || 1), banka: o.banka || '' }));
+    seciliFatura = v.fatura || ''; $('fFaturaNo').value = v.faturaNo || '';
+    faturaCiz(); odemeCiz();
     $('durumBlok').hidden = !k;
     durumCiz(); alanCiz(); cariCiz(); halilarCiz();
     $('taslakBilgi').hidden = !taslak;
@@ -568,7 +668,7 @@
       yaz(TASLAK, dolu ? JSON.stringify(v) : '');
     }, 400);
   }
-  ['fTarih', 'fMusteri', 'fTelefon', 'fAdres', 'fSemt', 'fTeslim', 'fNot'].forEach(id => $(id).addEventListener('input', degisti));
+  ['fTarih', 'fMusteri', 'fTelefon', 'fAdres', 'fSemt', 'fTeslim', 'fNot', 'fFaturaNo'].forEach(id => $(id).addEventListener('input', degisti));
 
   function halilarCiz() {
     const kutu = $('halilar'); kutu.textContent = '';
@@ -747,6 +847,7 @@
     halilar.forEach(h => { const a = adetOku(h), n = sayiOku(h.fiyat); adet += a; if (!isNaN(n)) t += n * a; if (h.en > 0 && h.boy > 0) m2 += h.en * h.boy / 10000 * a; });
     $('toplamYazi').textContent = adet + ' halı' + (m2 ? ' · ' + (Math.round(m2 * 100) / 100).toLocaleString('tr-TR') + ' m²' : '');
     $('toplamTutar').textContent = tl(t);
+    odemeOzetCiz();
   }
 
   function formVerisi() {
@@ -757,6 +858,8 @@
       adres: $('fAdres').value.trim(), semt: $('fSemt').value.trim(),
       durum: durum.duzenlenen ? seciliDurum : 'Teslim alındı',
       teslim: $('fTeslim').value, not: $('fNot').value.trim(), kim: durum.kim,
+      odemeler: odemeler.map(o => ({ sekil: o.sekil, tutar: sayiOku(o.tutar) || 0, taksit: TAKSITLI.indexOf(o.sekil) >= 0 ? Number(o.taksit) || 1 : 1, banka: o.sekil === 'Kredi kartı' ? o.banka : '' })).filter(o => o.sekil || o.tutar > 0),
+      fatura: seciliFatura, faturaNo: seciliFatura === 'Kesildi' ? $('fFaturaNo').value.trim() : '',
       halilar: halilar.map(h => ({
         aciklama: h.aciklama.trim(), en: Number(h.en) || 0, boy: Number(h.boy) || 0, adet: adetOku(h), islemler: h.islemler.slice(),
         fiyat: isNaN(sayiOku(h.fiyat)) ? 0 : sayiOku(h.fiyat),
@@ -792,6 +895,14 @@
       if ((h.en || h.boy) && !(h.en >= 20 && h.boy >= 20)) { hataGoster(ad + ': ölçüyü santim olarak en ve boy yazın (ör. 160 × 230).'); return; }
       if (h.fiyat && isNaN(sayiOku(h.fiyat))) { hataGoster(ad + ': fiyat anlaşılmadı. Yalnız rakam yazın (ör. 1.250).'); return; }
     }
+    for (let i = 0; i < odemeler.length; i++) {
+      const o = odemeler[i], ad = (i + 1) + '. ödeme';
+      if (!o.sekil && !o.tutar) continue;
+      if (!o.sekil) { hataGoster(ad + ': ödeme şeklini seçin.'); return; }
+      if (!(sayiOku(o.tutar) > 0)) { hataGoster(ad + ': tutarı yazın.'); return; }
+      if (o.sekil === 'Kredi kartı' && !o.banka) { hataGoster(ad + ': bankayı seçin.'); return; }
+    }
+    if (v.odemeler.length && !v.fatura) { hataGoster('Fatura kesildi mi? Tahsilat bölümünden “Kesildi” ya da “Kesilmedi” seçin.'); return; }
     if (!durum.onayBekliyor && !durum.duzenlenen) {     // eksik uyarısı yalnız teslim alırken; sonraki düzenlemelerde tekrar sorulmaz
       const fotosuz = halilar.map((h, i) => !h.alis.length ? i + 1 : 0).filter(Boolean);
       const fiyatsiz = halilar.map((h, i) => !sayiOku(h.fiyat) ? i + 1 : 0).filter(Boolean);
@@ -804,7 +915,7 @@
     }
     const btn = $('kaydetDugme');
     btn.disabled = true; btn.textContent = 'Kaydediliyor…';
-    sor({ islem: 'yikamaKaydet', veri: v, istekId: (window.hzIstekId ? hzIstekId(v) : rastgele()) })
+    sor({ islem: 'yikamaKaydet', veri: v, istekId: (window.hzIstekId ? hzIstekId(durum.duzenlenen ? Object.assign({ acilis: formKimlik }, v) : v) : rastgele()) })
       .then(r => {
         const k = r.yikama;
         if (!v.no) yaz(TASLAK, '');

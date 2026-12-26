@@ -1,6 +1,6 @@
 /* Halıcızade Defter: ekran dosyalarını saklar, internet yavaşken de açılsın diye.
    Kayıtlar (Google tarafı) hiç saklanmaz; her zaman canlı çekilir. */
-const SURUM = 'defter-v46';
+const SURUM = 'defter-v47';
 const DOSYALAR = ['./', 'index.html', 'servis.html', 'kunye.html', 'izin.html', 'satis.html', 'yikama.html', 'emanet.html', 'teklif.html', 'antet.jpg', 'fonts/cormorant-garamond-latin-500-normal.woff2', 'fonts/cormorant-garamond-latin-ext-500-normal.woff2', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2', 'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-ext-400-normal.woff2', 'fonts/inter-latin-ext-500-normal.woff2', 'fonts/inter-latin-ext-600-normal.woff2', 'lib/jspdf.min.js', 'lib/html2canvas.min.js', 'lib/urun-bul.js', 'lib/surum.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.png'];
 
 self.addEventListener('install', e => {
