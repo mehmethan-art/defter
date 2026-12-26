@@ -282,7 +282,7 @@
       <div id="odemeler"></div>
       <button type="button" class="ekle-dugme" id="odemeEkle">+ Ödeme ekle</button>
       <div class="odeme-ozet" id="odemeOzet"></div>
-      <div class="alan"><span class="bas" id="faturaBaslik">Fatura</span>
+      <div class="alan"><span class="bas" id="faturaBaslik">Fatura <small>(isteğe bağlı)</small></span>
         <div class="cipler cari" id="faturaCipler" role="group" aria-labelledby="faturaBaslik">
           <button type="button" class="cip" data-fatura="Kesildi">Kesildi</button>
           <button type="button" class="cip" data-fatura="Kesilmedi">Kesilmedi</button>
@@ -521,7 +521,7 @@
     document.querySelectorAll('#faturaCipler .cip').forEach(b => b.setAttribute('aria-pressed', b.dataset.fatura === seciliFatura ? 'true' : 'false'));
     $('faturaNoAlan').hidden = seciliFatura !== 'Kesildi';
   }
-  document.querySelectorAll('#faturaCipler .cip').forEach(b => b.addEventListener('click', () => { seciliFatura = b.dataset.fatura; faturaCiz(); $('formHata').hidden = true; degisti(); }));
+  document.querySelectorAll('#faturaCipler .cip').forEach(b => b.addEventListener('click', () => { seciliFatura = seciliFatura === b.dataset.fatura ? '' : b.dataset.fatura; faturaCiz(); $('formHata').hidden = true; degisti(); }));
   function hesap() {
     let toplam = 0, odenen = 0;
     halilar.forEach(h => { const n = sayiOku(h.fiyat); if (n > 0) toplam += n * adetOku(h); });
@@ -902,7 +902,6 @@
       if (!(sayiOku(o.tutar) > 0)) { hataGoster(ad + ': tutarı yazın.'); return; }
       if (o.sekil === 'Kredi kartı' && !o.banka) { hataGoster(ad + ': bankayı seçin.'); return; }
     }
-    if (v.odemeler.length && !v.fatura) { hataGoster('Fatura kesildi mi? Tahsilat bölümünden “Kesildi” ya da “Kesilmedi” seçin.'); return; }
     if (!durum.onayBekliyor && !durum.duzenlenen) {     // eksik uyarısı yalnız teslim alırken; sonraki düzenlemelerde tekrar sorulmaz
       const fotosuz = halilar.map((h, i) => !h.alis.length ? i + 1 : 0).filter(Boolean);
       const fiyatsiz = halilar.map((h, i) => !sayiOku(h.fiyat) ? i + 1 : 0).filter(Boolean);
